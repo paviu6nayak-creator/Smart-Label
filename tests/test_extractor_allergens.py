@@ -1,0 +1,175 @@
+"""Unit tests for OCR extractor, FSSAI allergen engine, and cross-verification validator."""
+
+from backend.app.services.allergen_engine import extract_fssai_allergens, map_tags_to_fssai
+from backend.app.services.extractor import extract_fields
+from backend.app.services.validator import validate_extracted
+
+
+def test_noisy_ocr_nutrition_and_unit_repair():
+    ocr_lines = [
+        {"text": "Nutriatal Iilorma6en* Per 100g", "box": [], "confidence": 0.85},
+        {"text": "Energ", "box": [], "confidence": 0.90},
+        {"text": "465 Kcal", "box": [], "confidence": 0.92},
+        {"text": "Prot", "box": [], "confidence": 0.88},
+        {"text": "21.8g", "box": [], "confidence": 0.91},
+        {"text": "Catotydratns", "box": [], "confidence": 0.80},
+        {"text": "55.19", "box": [], "confidence": 0.86},
+        {"text": "of wtich Suga", "box": [], "confidence": 0.82},
+        {"text": "539", "box": [], "confidence": 0.84},
+        {"text": "Fat", "box": [], "confidence": 0.93},
+        {"text": "1749", "box": [], "confidence": 0.85},
+    ]
+    res = extract_fields(ocr_lines)
+    assert res["ocr_quality"] == "ok"
+    nut = res["nutrition_per_100g"]
+    diag = res["nutrition_diagnostics"]
+
+    assert nut["energy_kcal"] == 465.0
+    assert nut["protein_g"] == 21.8
+    # 55.19 with no 'g' unit repaired to 55.1
+    assert nut["carbohydrates_g"] == 55.1
+    assert diag["carbohydrates_g"]["status"] == "unit_repaired"
+    # Impossible >100g values (539, 1749) marked uncertain (None) instead of bogus numbers
+    assert nut["sugars_g"] is None
+    assert diag["sugars_g"]["status"] == "uncertain"
+    assert nut["fat_g"] is None
+    assert diag["fat_g"]["status"] == "uncertain"
+
+
+def test_all_8_fssai_allergens_and_separation():
+    ocr_lines = [
+        {
+            "text": "Ingredients: Refined wheat flour (maida), skimmed milk powder, egg albumen, soy lecithin, fish oil, prawn extract, sodium metabisulphite (E223).",
+            "box": [],
+            "confidence": 0.95,
+        },
+        {"text": "Contains: Wheat, Milk, Soy.", "box": [], "confidence": 0.94},
+        {"text": "May contain: Peanut, Almond.", "box": [], "confidence": 0.92},
+    ]
+    alg = extract_fssai_allergens(ocr_lines)
+    assert set(alg["declared_allergens"]) == {"gluten", "milk", "soy"}
+    assert alg["trace_allergens"] == ["peanuts_tree_nuts"]
+    assert set(alg["inferred_from_ingredients"]) == {"egg", "fish", "crustaceans", "sulphites"}
+
+    all_found = set(alg["declared_allergens"]) | set(alg["trace_allergens"]) | set(alg["inferred_from_ingredients"])
+    assert all_found == {
+        "gluten",
+        "milk",
+        "egg",
+        "peanuts_tree_nuts",
+        "soy",
+        "fish",
+        "crustaceans",
+        "sulphites",
+    }
+
+
+def test_non_fssai_allergens_filtered_out():
+    tags = ["en:acesulfame-potassium", "en:gluten", "en:milk", "citric acid"]
+    mapped = map_tags_to_fssai(tags)
+    assert mapped == ["gluten", "milk"]
+
+
+def test_low_confidence_retake_gate():
+    ocr_lines = [
+        {"text": "NUTAITIOKAL", "box": [], "confidence": 0.42},
+        {"text": "121491", "box": [], "confidence": 0.48},
+        {"text": "AR.M5", "box": [], "confidence": 0.44},
+    ]
+    extracted = extract_fields(ocr_lines)
+    assert extracted["ocr_quality"] == "low_confidence_retake"
+
+    val = validate_extracted(extracted, {"sugar_per_100g": 25.5, "allergens": ["gluten", "milk"]})
+    assert val["overall_status"] == "LOW_CONFIDENCE_RETAKE"
+    assert val["fields"]["sugar_per_100g"]["status"] == "LOW_CONFIDENCE_RETAKE"
+
+
+def test_validator_critical_allergen_alert():
+    ocr_lines = [
+        {"text": "Nutrition Per 100g Energy 448 kcal Total Sugars 25.0g", "box": [], "confidence": 0.95},
+        {"text": "Net Wt: 45gm MRP Rs. 5.00", "box": [], "confidence": 0.95},
+        {"text": "Ingredients: Wheat flour, sugar, palm oil.", "box": [], "confidence": 0.95},
+    ]
+    extracted = extract_fields(ocr_lines)
+    ref = {"sugar_per_100g": 25.5, "net_content": "45 g", "allergens": ["gluten", "milk"]}
+    val = validate_extracted(extracted, ref)
+    assert val["fields"]["sugar_per_100g"]["status"] == "MATCH"
+    assert val["fields"]["net_content"]["status"] == "MATCH"
+    assert val["critical_allergen_alert"] is True
+    assert any("milk" in a for a in val["allergen_alerts"])
+
+
+def test_row_aware_two_column_nutrition_table():
+    # Right-column value appears slightly higher (y=211) than left-column label (y=212)
+    ocr_lines = [
+        {"text": "NUTRITION INFORMATION", "box": [[60, 136], [250, 136], [250, 151], [60, 151]], "confidence": 0.94},
+        {"text": "PER 100ml", "box": [[143, 173], [187, 173], [187, 188], [143, 188]], "confidence": 0.99},
+        {"text": "9.89", "box": [[142, 211], [167, 211], [167, 227], [142, 227]], "confidence": 0.89},
+        {"text": "-TOTAL SUGARS", "box": [[65, 212], [123, 212], [123, 225], [65, 225]], "confidence": 0.94},
+        {"text": "40kcal", "box": [[143, 187], [174, 187], [174, 201], [143, 201]], "confidence": 0.97},
+        {"text": "EHERGY", "box": [[65, 189], [94, 189], [94, 201], [65, 201]], "confidence": 0.94},
+    ]
+    res = extract_fields(ocr_lines)
+    assert res["nutrition_per_100g"]["sugars_g"] == 9.8
+    assert res["nutrition_diagnostics"]["sugars_g"]["status"] == "unit_repaired"
+    assert res["nutrition_per_100g"]["energy_kcal"] == 40.0
+
+
+def test_mrp_does_not_match_sugars_rs():
+    ocr_lines = [
+        {"text": "-TOTAL SUGARS 9.89", "box": [], "confidence": 0.95},
+        {"text": "M.R.P (in ₹): 22.00", "box": [], "confidence": 0.95},
+    ]
+    res = extract_fields(ocr_lines)
+    assert res["legal_metrology"]["mrp"] == 22.0
+
+
+def test_net_content_ignores_serving_size():
+    ocr_lines = [
+        {"text": "SERVIIG =200ml:13SERVINGS INTHIS PACK", "box": [], "confidence": 0.90},
+        {"text": "NetQuantity:70ml", "box": [], "confidence": 0.95},
+    ]
+    res = extract_fields(ocr_lines)
+    assert res["legal_metrology"]["net_content"] == "70 ml"
+
+
+def test_tight_row_grouping_and_fuzzy_energy():
+    # Two adjacent rows (y=206 vs y=218) must NOT merge into one row
+    ocr_lines = [
+        {"text": "EHERGY", "box": [[65, 189], [94, 189], [94, 201], [65, 201]], "confidence": 0.94},
+        {"text": "40kcal", "box": [[143, 187], [174, 187], [174, 201], [143, 201]], "confidence": 0.97},
+        {"text": "CARBOHYDRATE", "box": [[65, 200], [126, 200], [126, 213], [65, 213]], "confidence": 0.99},
+        {"text": "10g", "box": [[143, 199], [163, 199], [163, 214], [143, 214]], "confidence": 0.88},
+        {"text": "-TOTAL SUGARS", "box": [[65, 212], [123, 212], [123, 225], [65, 225]], "confidence": 0.94},
+        {"text": "9.89", "box": [[142, 211], [167, 211], [167, 227], [142, 227]], "confidence": 0.89},
+    ]
+    res = extract_fields(ocr_lines)
+    nut = res["nutrition_per_100g"]
+    assert nut["energy_kcal"] == 40.0
+    assert nut["carbohydrates_g"] == 10.0
+    assert nut["sugars_g"] == 9.8
+
+
+def test_allergen_false_alarm_fixes():
+    cosmetic_lines = [
+        {"text": "LAKME CC CREAM SKINCARE OR MAKEUP?", "box": [], "confidence": 0.95},
+        {"text": "Serving suggestion: enjoy with ice cream.", "box": [], "confidence": 0.95},
+    ]
+    alg_cosmetic = extract_fssai_allergens(cosmetic_lines)
+    assert alg_cosmetic["inferred_from_ingredients"] == []
+
+    trace_lines = [
+        {"text": "Note:MaycontainWheat,MiMustard and Soy.", "box": [], "confidence": 0.90},
+        {"text": "Ma/ Contain Sulphite", "box": [], "confidence": 0.90},
+    ]
+    alg_trace = extract_fssai_allergens(trace_lines)
+    assert set(alg_trace["trace_allergens"]) == {"gluten", "soy", "sulphites"}
+    assert alg_trace["inferred_from_ingredients"] == []
+
+
+def test_barcode_lookup_normalization():
+    from backend.app.services.validator import lookup_packsense
+
+    row = lookup_packsense(" 890-001-7562619 ")
+    assert row is not None
+    assert row["product_name"] == "Bun Maska"

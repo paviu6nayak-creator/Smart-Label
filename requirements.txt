@@ -1,0 +1,11 @@
+fastapi==0.115.12
+uvicorn
+python-multipart
+pydantic
+pandas
+opencv-python
+paddleocr
+paddlepaddle==3.2.2
+rapidfuzz
+requests
+pytest

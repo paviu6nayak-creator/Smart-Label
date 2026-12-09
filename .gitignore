@@ -1,0 +1,38 @@
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Python caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Large datasets & processed data
+datasets/
+data/*.csv
+data/*.parquet
+data/*.json
+data/*.zip
+
+# Model weights & artifacts
+models/
+*.onnx
+*.pt
+*.pth
+*.pdparams
+*.pdmodel
+*.pdiparams
+.paddleocr/
+
+# Reports & OS files
+reports/*.html
+reports/*.pdf
+.DS_Store
+Thumbs.db
+
+# Environment secrets
+.env
+data/llm_cache/
+data/ocr_cache/
