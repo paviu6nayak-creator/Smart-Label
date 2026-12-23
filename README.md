@@ -38,6 +38,8 @@ AI-powered food product label verification system built with free and open-sourc
 
 ## Evaluation
 
+Evaluation needs `data/answer_key.csv`, and reference lookup also uses `data/packsense_india_usable.csv`.
+
 ```powershell
 # Evaluate on tuning split (default, uses data/ocr_cache/ and data/llm_cache/)
 .\.venv\Scripts\python.exe src\eval\run_eval.py --split tuning

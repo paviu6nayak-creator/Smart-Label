@@ -42,6 +42,9 @@
 | 10 | `datasets/indian_nutrition/images/8901719134852_nutrition.jpg` | `net_content` | `rules+model` | `''` | `90g` | `THIS PACK \| GSPCERe \| FOR.RR \| 00S90S \| CRUMD \| Donor \| UR (MAIDA) \| SUGAR SYRUP ISUGAR \| DRY WASTE \| G AGENTS [503().500(i) \| RLAVOURING` |
 
 ## Key Takeaways
+
+> **Sample size:** the sugar result rests on 15 labeled images, so the 66.7% to 73.3% change is one image and is not evidence of a reliable improvement. These figures predate later rule fixes.
+
 1. **`sugar_per_100g` reached 73.3% (11/15)** on the blind test split (`66.7%` rules-only → `73.3%` with Groq auto-router), showing strong generalization on nutrition-panel crops despite OCR typos (`9.59` for `9.5g`).
 2. **`net_content` (0/16) and `allergens` (0/11) on `indian_off` test images** failed because the downloaded Open Food Facts images (`*_nutrition.jpg`) are cropped to the nutrition table only — net weight and ingredient/allergen declarations are printed on other panels of the package and are not visible in those crops.
 3. **51 / 200 (25.5%)** test images were appropriately flagged `retake` by the OCR quality gate (`mean_confidence < 0.55` or `< 5` readable tokens).

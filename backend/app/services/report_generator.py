@@ -149,6 +149,15 @@ def build_verification_pdf(verification: dict[str, Any]) -> bytes:
             ]
         )
 
+    warnings = validation.get("allergen_warnings") or []
+    if warnings:
+        story.extend(
+            [
+                Paragraph("Allergen Warnings", heading),
+                _section_table([("Warning", warning) for warning in warnings], body, label),
+            ]
+        )
+
     story.extend(
         [
             Spacer(1, 10),

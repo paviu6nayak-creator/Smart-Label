@@ -160,14 +160,43 @@ def _split_merged_words(text: str) -> str:
     return s
 
 
+_TERMS = sorted({kw for kws in FSSAI_ALLERGEN_MAP.values() for kw in kws} | {"nut", "tree nut"}, key=len, reverse=True)
+_TERM = r"(?:" + "|".join(re.escape(t) for t in _TERMS) + r")(?![a-z0-9])"
+_SEP = r"(?:\s*(?:,|&|/)\s*(?:(?:and|or|nor)\s+)?|\s+(?:and|or|nor)\s+)"
+_LIST = rf"{_TERM}(?:{_SEP}{_TERM})*"
+
+# "gluten free", "milk & egg free" (but not "free range" or "free fatty acids")
+_FREE_SUFFIX = re.compile(rf"(?<![a-z0-9]){_LIST}[\s-]*free\b(?![\s-]*(?:range|fatty))", re.IGNORECASE)
+# "contains no nuts", "free from milk and soy", "no added milk"
+_NEGATED_PREFIX = re.compile(
+    rf"(?:\b(?:contains?\s+no|free\s+(?:from|of)|does\s+not\s+contain|without|no\s+added)|^\s*no)\s+{_LIST}",
+    re.IGNORECASE,
+)
+# The allergen list of a "may contain" statement, including common non-FSSAI items in between
+_TRACE_ITEM = rf"(?:{_TERM}|mustard|sesame|celery)"
+_TRACE_PHRASE = re.compile(
+    rf"(?:ma[yi/]\s*cont[aei]{{1,2}}ns?(?:\s+traces\s+of)?|traces\s+of)\s*:?\s*{_TRACE_ITEM}(?:{_SEP}(?:(?!in\b|is\b)[a-z]{{1,2}}\s+)?{_TRACE_ITEM})*",
+    re.IGNORECASE,
+)
+
+
+def _strip_negations(line: str) -> str:
+    """Remove "X free" / "contains no X" claims from one OCR line.
+
+    Works line by line so that an unrelated "Free ..." on the next line never hides an allergen.
+    """
+    return _NEGATED_PREFIX.sub(" . ", _FREE_SUFFIX.sub(" . ", line))
+
+
 def extract_fssai_allergens(ocr_lines: list[dict[str, Any]]) -> dict[str, list[str]]:
     """Extract declared, trace, and ingredient-inferred FSSAI allergens from OCR lines."""
     declared: list[str] = []
     traces: list[str] = []
     inferred: list[str] = []
 
-    raw_text = " ".join(str(item.get("text") or "") for item in ocr_lines)
-    full_text = _split_merged_words(raw_text)
+    full_text = " ".join(
+        _strip_negations(_split_merged_words(str(item.get("text") or ""))) for item in ocr_lines
+    )
 
     # 1. Explicit "May contain" / "Traces" statements (tolerating missing space & OCR typos like Ma/ Contain)
     for m in re.finditer(
@@ -191,8 +220,10 @@ def extract_fssai_allergens(ocr_lines: list[dict[str, Any]]) -> dict[str, list[s
                 declared.append(cat)
 
     # 3. Ingredient-inferred allergens across all OCR text
-    for cat in map_text_to_fssai(full_text):
-        if cat not in declared and cat not in traces and cat not in inferred:
+    # "May contain" lists are removed first, so a real ingredient is still reported
+    # even when the same allergen also appears in a trace statement.
+    for cat in map_text_to_fssai(_TRACE_PHRASE.sub(" . ", full_text)):
+        if cat not in declared and cat not in inferred:
             inferred.append(cat)
 
     return {

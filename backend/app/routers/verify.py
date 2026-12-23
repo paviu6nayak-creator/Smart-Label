@@ -9,7 +9,7 @@ from typing import Any
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 
-from backend.app.services.ocr import run_ocr
+from backend.app.services.ocr import ImageReadError, run_ocr
 from backend.app.services.router import route_and_extract
 from backend.app.services.validator import build_reference_from_barcode, validate_extracted
 
@@ -17,7 +17,7 @@ router = APIRouter(tags=["verify"])
 
 
 @router.post("/verify")
-async def verify_label(
+def verify_label(
     file: UploadFile = File(...),
     barcode: str | None = Form(None),
 ) -> dict[str, Any]:
@@ -25,14 +25,17 @@ async def verify_label(
     suffix = Path(file.filename or "label.jpg").suffix or ".jpg"
     tmp_path = ""
     try:
-        content = await file.read()
+        content = file.file.read()
         if not content:
             raise HTTPException(status_code=400, detail="Uploaded file is empty")
         with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
             tmp.write(content)
             tmp_path = tmp.name
 
-        ocr_lines = run_ocr(tmp_path)
+        try:
+            ocr_lines = run_ocr(tmp_path)
+        except ImageReadError as exc:
+            raise HTTPException(status_code=400, detail="Uploaded file is not a readable image") from exc
         routed = route_and_extract(ocr_lines, image_path=tmp_path)
         extracted = routed["extracted"]
         resolved_barcode = barcode or extracted.get("barcode")

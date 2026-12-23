@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 from typing import Any
 
 import cv2
@@ -13,6 +14,13 @@ logger = logging.getLogger(__name__)
 MAX_IMAGE_SIDE = 1280
 OCR_RETRY_CONFIDENCE = 0.70
 OCR_RETRY_MIN_READABLE_LINES = 5
+
+# PaddleOCR is shared by all requests and is not safe to call from several threads at once.
+_OCR_LOCK = threading.Lock()
+
+
+class ImageReadError(ValueError):
+    """Raised when a file cannot be decoded as an image."""
 
 
 def _create_ocr_singleton() -> Any:
@@ -60,7 +68,7 @@ def _load_and_resize_image(image_path: str, max_side: int = MAX_IMAGE_SIDE) -> n
     """Read image and resize it without discarding useful small-label detail."""
     img = cv2.imread(image_path)
     if img is None:
-        raise ValueError(f"Could not read image: {image_path}")
+        raise ImageReadError(f"Could not read image: {image_path}")
     h, w = img.shape[:2]
     longest = max(h, w)
     if longest > max_side:
@@ -175,6 +183,11 @@ def _parse_predict_output(raw: Any) -> list[dict[str, Any]]:
 def run_ocr(image_path: str) -> list[dict[str, Any]]:
     """Run OCR and retry a contrast-enhanced image only when the first pass is weak."""
     img = _load_and_resize_image(image_path, MAX_IMAGE_SIDE)
+    with _OCR_LOCK:
+        return _run_with_retry(img, image_path)
+
+
+def _run_with_retry(img: np.ndarray, image_path: str) -> list[dict[str, Any]]:
     engine = _get_ocr_engine()
     original_lines = _run_engine(engine, img)
     if not _should_retry_with_enhancement(original_lines):

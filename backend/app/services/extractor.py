@@ -13,7 +13,7 @@ LOW_CONFIDENCE_THRESHOLD = 0.55
 MIN_READABLE_TOKENS = 5
 
 NUTRITION_KEYWORDS: dict[str, tuple[str, ...]] = {
-    "sugars_g": ("total sugars", "sugars", "sugar", "of which sugar", "added sugars"),
+    "sugars_g": ("total sugars", "sugars", "sugar", "of which sugar"),
     "carbohydrates_g": ("carbohydrates", "carbohydrate", "total carbohydrate", "carbs"),
     "fat_g": ("total fat", "fat"),
     "protein_g": ("proteins", "protein"),
@@ -257,6 +257,9 @@ def _parse_nutrition_number(token_text: str, field_key: str) -> dict[str, Any] |
     return None
 
 
+_ADDED_SUGAR = re.compile(r"(?:of\s+which\s+)?\badded\s*sugars?\b.*?(?=\btotal\b|$)", re.IGNORECASE)
+
+
 def _extract_nutrition(rows_text: list[str]) -> tuple[dict[str, float | None], dict[str, dict[str, Any]]]:
     nutrition: dict[str, float | None] = {
         "sugars_g": None,
@@ -267,6 +270,9 @@ def _extract_nutrition(rows_text: list[str]) -> tuple[dict[str, float | None], d
         "sodium_mg": None,
     }
     diagnostics: dict[str, dict[str, Any]] = {}
+
+    # Drop "added sugars" entries (label and value) so they are never read as total sugars.
+    rows_text = [_ADDED_SUGAR.sub(" ", row).strip() for row in rows_text]
 
     for i, line in enumerate(rows_text):
         matched = _match_nutrition_key(line)

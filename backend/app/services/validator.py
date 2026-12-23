@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from pathlib import Path
 from typing import Any
@@ -11,6 +12,8 @@ import pandas as pd
 from backend.app.config import DATA_DIR
 from backend.app.services.allergen_engine import map_tags_to_fssai, map_text_to_fssai
 from backend.app.services.off_client import fetch_product_by_barcode
+
+logger = logging.getLogger(__name__)
 
 _PACKSENSE_INDEX: dict[str, dict[str, Any]] | None = None
 SUGAR_TOLERANCE_G = 1.0
@@ -23,6 +26,7 @@ def _load_packsense_index() -> dict[str, dict[str, Any]]:
 
     csv_path = DATA_DIR / "packsense_india_usable.csv"
     if not csv_path.exists():
+        logger.warning("PackSense file not found at %s; using Open Food Facts only", csv_path)
         _PACKSENSE_INDEX = {}
         return _PACKSENSE_INDEX
 
@@ -128,6 +132,7 @@ def validate_extracted(extracted: dict[str, Any], reference: dict[str, Any]) -> 
             "overall_status": "LOW_CONFIDENCE_RETAKE",
             "critical_allergen_alert": False,
             "allergen_alerts": [],
+            "allergen_warnings": [],
             "fields": {
                 k: {"status": "LOW_CONFIDENCE_RETAKE", "ocr_value": None, "db_value": reference.get(k)}
                 for k in ("sugar_per_100g", "net_content", "allergens", "mrp", "expiry_date")
@@ -184,7 +189,14 @@ def validate_extracted(extracted: dict[str, Any], reference: dict[str, Any]) -> 
     db_allergens = set(reference.get("allergens") or [])
 
     allergen_alerts: list[str] = []
-    missing_from_ocr_decl = sorted(db_allergens - ocr_all)
+    ocr_traces = set(alg.get("trace_allergens") or [])
+    allergen_warnings: list[str] = []
+    trace_only = sorted((db_allergens & ocr_traces) - ocr_all)
+    if trace_only:
+        allergen_warnings.append(
+            f"Reference DB lists {trace_only}, but the label mentions them only as 'may contain'."
+        )
+    missing_from_ocr_decl = sorted(db_allergens - ocr_all - ocr_traces)
     if missing_from_ocr_decl:
         allergen_alerts.append(
             f"CRITICAL ALLERGEN ALERT: Reference DB lists {missing_from_ocr_decl} not found in OCR label."
@@ -200,7 +212,9 @@ def validate_extracted(extracted: dict[str, Any], reference: dict[str, Any]) -> 
             f"CRITICAL ALLERGEN ALERT: OCR declares {extra_in_ocr} missing from Reference DB."
         )
 
-    if not ocr_all and not db_allergens:
+    if trace_only:
+        alg_status = "MISMATCH"
+    elif not ocr_all and not db_allergens:
         alg_status = "MISSING_IN_DB"
     elif not ocr_all and db_allergens:
         alg_status = "MISSING_ON_LABEL"
@@ -243,5 +257,6 @@ def validate_extracted(extracted: dict[str, Any], reference: dict[str, Any]) -> 
         "overall_status": overall,
         "critical_allergen_alert": bool(allergen_alerts),
         "allergen_alerts": allergen_alerts,
+        "allergen_warnings": allergen_warnings,
         "fields": fields_report,
     }
