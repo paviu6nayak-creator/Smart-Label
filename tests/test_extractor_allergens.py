@@ -167,9 +167,17 @@ def test_allergen_false_alarm_fixes():
     assert alg_trace["inferred_from_ingredients"] == []
 
 
-def test_barcode_lookup_normalization():
-    from backend.app.services.validator import lookup_packsense
+def test_barcode_lookup_normalization(monkeypatch):
+    # The PackSense CSV is intentionally excluded from Git, so keep this unit
+    # test independent of a developer's local dataset checkout.
+    from backend.app.services import validator
 
-    row = lookup_packsense(" 890-001-7562619 ")
-    assert row is not None
-    assert row["product_name"] == "Bun Maska"
+    expected = {"code": "8900017562619", "product_name": "Bun Maska"}
+    monkeypatch.setattr(
+        validator,
+        "_load_packsense_index",
+        lambda: {"8900017562619": expected},
+    )
+
+    row = validator.lookup_packsense(" 890-001-7562619 ")
+    assert row == expected
