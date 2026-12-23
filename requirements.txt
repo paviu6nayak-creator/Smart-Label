@@ -8,4 +8,5 @@ paddleocr
 paddlepaddle==3.2.2
 rapidfuzz
 requests
+reportlab
 pytest
