@@ -8,7 +8,9 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi.responses import Response
 
+from backend.app.routers.report import download_verification_report
 from backend.app.services.ocr import ImageReadError, run_ocr
 from backend.app.services.router import route_and_extract
 from backend.app.services.validator import build_reference_from_barcode, validate_extracted
@@ -54,3 +56,12 @@ def verify_label(
     finally:
         if tmp_path and os.path.exists(tmp_path):
             os.remove(tmp_path)
+
+
+@router.post("/verify/report.pdf", response_class=Response)
+def verify_label_as_pdf(
+    file: UploadFile = File(...),
+    barcode: str | None = Form(None),
+) -> Response:
+    """Verify an uploaded label image and return the result as a downloadable PDF."""
+    return download_verification_report(verify_label(file, barcode))

@@ -39,3 +39,16 @@ def test_report_endpoint_returns_downloadable_pdf():
     assert response.headers["content-type"].startswith("application/pdf")
     assert "attachment; filename=\"smart-label-report-" in response.headers["content-disposition"]
     assert response.content.startswith(b"%PDF")
+
+
+def test_verify_report_endpoint_turns_a_photo_into_a_pdf(monkeypatch):
+    import backend.app.routers.verify as verify
+
+    lines = [{"text": "Ingredients: rice, salt and sugar", "confidence": 0.95, "box": []}]
+    monkeypatch.setattr(verify, "run_ocr", lambda path: lines)
+
+    response = TestClient(app).post("/verify/report.pdf", files={"file": ("label.jpg", b"image")})
+
+    assert response.status_code == 200
+    assert response.content.startswith(b"%PDF")
+    assert "attachment" in response.headers["content-disposition"]

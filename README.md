@@ -30,6 +30,10 @@ AI-powered food product label verification system built with free and open-sourc
    Invoke-RestMethod http://127.0.0.1:8000/health
    ```
 
+## Download a PDF Report
+
+Start the server, open <http://127.0.0.1:8000/docs>, expand `POST /verify/report.pdf`, click **Try it out**, choose a label photo, click **Execute**, then **Download file**.
+
 ## LLM Auto-Router Configuration
 
 - **Offline / CI default**: `LLM_PROVIDER=none`
