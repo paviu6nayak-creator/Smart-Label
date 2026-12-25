@@ -30,3 +30,18 @@ def test_excludes_test_barcodes_and_writes_blank_sheets(monkeypatch, tmp_path):
     rows = [r for name in ("tuning", "holdout") for r in csv.DictReader((tmp_path / f"{name}.csv").open(encoding="utf-8"))]
     assert [r["image_path"].split("|")[0] for r in rows] == ["images/1111111111111_front.jpg"]
     assert all(rows[0][check] == "" for check in off.CHECKS)
+
+
+def test_retries_when_server_is_busy(monkeypatch):
+    class Reply:
+        def __init__(self, status):
+            self.status_code = status
+
+        def raise_for_status(self):
+            assert self.status_code == 200
+
+    replies = [Reply(503), Reply(200)]
+    monkeypatch.setattr(off.requests, "get", lambda *a, **kw: replies.pop(0))
+    monkeypatch.setattr(off.time, "sleep", lambda s: None)
+
+    assert off._get("https://x").status_code == 200

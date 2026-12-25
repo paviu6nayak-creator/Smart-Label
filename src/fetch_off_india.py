@@ -50,9 +50,18 @@ def usable(product: dict, excluded: set[str]) -> bool:
 
 
 def _get(url: str, **kwargs) -> requests.Response:
-    response = requests.get(url, headers=HEADERS, timeout=30, **kwargs)
-    response.raise_for_status()
-    return response
+    """GET with retries, because the server is sometimes busy (429 / 502 / 503 / 504)."""
+    for wait in (10, 30, 60, 120, None):
+        try:
+            response = requests.get(url, headers=HEADERS, timeout=60, **kwargs)
+            if response.status_code not in (429, 502, 503, 504) or wait is None:
+                response.raise_for_status()
+                return response
+        except (requests.ConnectionError, requests.Timeout):
+            if wait is None:
+                raise
+        print(f"Open Food Facts is busy; retrying in {wait} seconds...")
+        time.sleep(wait)
 
 
 def fetch(count: int, out_dir: Path = OUT_DIR, seed: int = 42) -> Path:
