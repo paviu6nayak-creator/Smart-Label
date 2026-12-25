@@ -47,6 +47,20 @@ python src/eval/make_compliance_dataset.py
 python src/eval/eval_compliance.py
 ```
 
+### Real photos for improving the checks
+
+```powershell
+python src/fetch_off_india.py --count 100
+```
+
+This saves photos to `data/off_india/` with blank answer sheets. Fill each check with `1` (present), `0` (absent) or leave it blank, then:
+
+```powershell
+python src/eval/eval_compliance.py --data data/off_india --labels tuning.csv
+```
+
+Fix rules using `tuning.csv` only; run `--labels holdout.csv` to measure the result. Photos are CC BY-SA, from Open Food Facts contributors.
+
 ## LLM Auto-Router Configuration
 
 - **Offline / CI default**: `LLM_PROVIDER=none`

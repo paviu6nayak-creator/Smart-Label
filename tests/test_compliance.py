@@ -20,7 +20,7 @@ FULL_LABEL = [
     "Mfg Date: 12/2026", "Use By: 06/2027", "Batch No: B1234",
     "Store in a cool dry place",
     "MRP Rs. 40.00 (inclusive of all taxes)", "Unit Sale Price Rs. 0.40 per g", "Net Weight: 100 g",
-    "Consumer care: 1800 123 4567 care@abcfoods.in",
+    "Consumer care: ABC Foods, Bengaluru 560058, 1800 123 4567 care@abcfoods.in",
 ]
 
 
@@ -101,3 +101,14 @@ def test_pdf_includes_compliance_and_handles_retake():
 )
 def test_ocr_spacing_and_bare_numbers(text, section, name, present):
     assert _check([text, "Some other label words here"])[section][name]["present"] is present
+
+
+@pytest.mark.parametrize(
+    "texts,section,name",
+    [
+        (["Ingredients: wheat flour, milk solids", "Contains: Wheat"], "fssai", "allergen_contains_statement"),
+        (["Unit Sale Price Rs. 0.4 per g"], "legal_metrology", "unit_sale_price"),
+    ],
+)
+def test_partial_statements_are_false(texts, section, name):
+    assert _check(texts + ["Some other label words here"])[section][name]["present"] is False

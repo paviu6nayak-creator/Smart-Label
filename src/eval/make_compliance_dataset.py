@@ -75,7 +75,7 @@ def build_label(rng: random.Random) -> dict:
     add("manufacturer_details", f"Manufactured by: ABC Foods, {place} {pin}", f"Manufactured by: ABC Foods, {place}")
     add("manufacture_date", "Mfg Date: 12/2026", "Mfg Date: see bottom")
     add("expiry_or_use_by_date", "Use By: 06/2027", "Best before 6 months")
-    add("allergen_contains_statement", "Contains: Wheat, Milk", "May contain Soy")
+    add("allergen_contains_statement", "Contains: Wheat, Milk" + (", Cashew" if "Cashew" in name else ""), "May contain Soy")
     add("batch_or_lot_number", "Batch No: B1234")
     add("country_of_origin", "Country of Origin: Malaysia" if imported else "Country of Origin: India", chance=0.5)
     if imported:
@@ -89,9 +89,10 @@ def build_label(rng: random.Random) -> dict:
     add("inclusive_of_all_taxes", "(inclusive of all taxes)")
     add("unit_sale_price", "Unit Sale Price Rs. 0.40 per g")
     add("net_quantity", "Net Weight: 100 g", "Family Pack")
-    add("consumer_care_details", "Consumer care: 1800 123 4567 care@abcfoods.in", "Consumer care: 1800 123 4567")
+    add("consumer_care_details", f"Consumer care: ABC Foods, {place} {pin}\n1800 123 4567 care@abcfoods.in", "Consumer care: 1800 123 4567 care@abcfoods.in")
     truth["month_year_of_manufacture"] = truth["manufacture_date"]
 
+    lines = [part for line in lines for part in line.split("\n")]
     symbol = rng.choice(["vegetarian", "non_vegetarian", ""])
     truth["veg_nonveg_symbol"] = bool(symbol)
     return {"name": name, "lines": lines, "symbol": symbol, "truth": truth}

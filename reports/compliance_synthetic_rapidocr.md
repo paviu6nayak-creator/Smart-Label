@@ -1,13 +1,13 @@
-# Declaration checks on SYNTHETIC labels (engine: rapidocr)
+# Declaration checks (compliance/labels.csv, engine: rapidocr)
 
-Overall: 2179/2200 (99.0%). These are computer-drawn labels, not real packages.
+Overall: 2168/2200 (98.5%). These are computer-drawn labels, not real packages.
 
 | Check | Correct | Wrongly True | Wrongly False |
 | :--- | ---: | ---: | ---: |
-| `additive_and_flavour_declaration` | 94/100 | 0 | 6 |
+| `additive_and_flavour_declaration` | 91/100 | 0 | 9 |
 | `allergen_contains_statement` | 100/100 | 0 | 0 |
 | `batch_or_lot_number` | 100/100 | 0 | 0 |
-| `consumer_care_details` | 100/100 | 0 | 0 |
+| `consumer_care_details` | 99/100 | 0 | 1 |
 | `country_of_origin` | 100/100 | 0 | 0 |
 | `expiry_or_use_by_date` | 100/100 | 0 | 0 |
 | `food_name` | 100/100 | 0 | 0 |
@@ -16,7 +16,7 @@ Overall: 2179/2200 (99.0%). These are computer-drawn labels, not real packages.
 | `inclusive_of_all_taxes` | 99/100 | 0 | 1 |
 | `ingredient_list` | 100/100 | 0 | 0 |
 | `manufacture_date` | 100/100 | 0 | 0 |
-| `manufacturer_details` | 100/100 | 0 | 0 |
+| `manufacturer_details` | 93/100 | 7 | 0 |
 | `month_year_of_manufacture` | 100/100 | 0 | 0 |
 | `mrp` | 100/100 | 0 | 0 |
 | `net_quantity` | 100/100 | 0 | 0 |

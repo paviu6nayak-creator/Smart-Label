@@ -1,6 +1,6 @@
-# Declaration checks on SYNTHETIC labels (engine: text)
+# Declaration checks (compliance/labels.csv, engine: text)
 
-Overall: 2200/2200 (100.0%). These are computer-drawn labels, not real packages.
+Overall: 2194/2200 (99.7%). These are computer-drawn labels, not real packages.
 
 | Check | Correct | Wrongly True | Wrongly False |
 | :--- | ---: | ---: | ---: |
@@ -16,7 +16,7 @@ Overall: 2200/2200 (100.0%). These are computer-drawn labels, not real packages.
 | `inclusive_of_all_taxes` | 100/100 | 0 | 0 |
 | `ingredient_list` | 100/100 | 0 | 0 |
 | `manufacture_date` | 100/100 | 0 | 0 |
-| `manufacturer_details` | 100/100 | 0 | 0 |
+| `manufacturer_details` | 94/100 | 6 | 0 |
 | `month_year_of_manufacture` | 100/100 | 0 | 0 |
 | `mrp` | 100/100 | 0 | 0 |
 | `net_quantity` | 100/100 | 0 | 0 |

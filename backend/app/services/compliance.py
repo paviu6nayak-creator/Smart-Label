@@ -144,10 +144,12 @@ def check_compliance(
     any_allergen = any(allergen_data.get(k) for k in ("declared_allergens", "inferred_from_ingredients")) or bool(
         (reference or {}).get("allergens")
     )
-    contains = any(
-        map_text_to_fssai(m.group(1))
-        for m in re.finditer(r"(?<!may )(?<!not )\bcontains\b\s*:?\s*([^.;]{1,100})", text)
-    )
+    stated: set[str] = set()
+    for m in re.finditer(r"(?<!may )(?<!not )\bcontains\b\s*:?\s*([^.;]{1,100})", text):
+        stated.update(map_text_to_fssai(m.group(1)))
+    # The statement must name every allergen found among the ingredients
+    needed = set(allergen_data.get("inferred_from_ingredients") or [])
+    contains = bool(stated) and needed <= stated
 
     batch = has(r"(?:\bbatch|\blot|\bb\.\s*no|\bcode)\s*(?:no\.?|number|code)?\s*[:\-.#]?\s*(?=[a-z/-]*\d)[a-z0-9/-]{2,}")
 
@@ -186,13 +188,16 @@ def check_compliance(
         "manufacturer_details": _item(has_pin, note="Needs 'Manufactured/Marketed/Packed/Imported by' and a PIN code."),
         "manufacture_date": _item(mfg, note="May be omitted for foods with a shelf life of 7 days or less."),
         "expiry_or_use_by_date": _item(expiry, note="'Best before' alone does not count."),
-        "allergen_contains_statement": _item(contains, bool(any_allergen or detected), "Sulphite level (10 mg/kg) cannot be measured from a label."),
+        "allergen_contains_statement": _item(contains, bool(any_allergen or detected), "Must name every detected allergen. Sulphite level (10 mg/kg) cannot be measured from a label."),
         "batch_or_lot_number": _item(batch),
         "country_of_origin": _item(origin, imported, "Required on imported food."),
         "storage_or_usage_instructions": _item(storage, None, "Required where necessary."),
         "additive_and_flavour_declaration": _item(uses_additives and additive_ok, uses_additives, "Needs functional class with INS number/name, and flavour category."),
         "statutory_warning": _item(warning, needs_warning, "The rectangular box is not checked."),
     }
+
+    care = re.search(r"(?:consumer|customer)\s*(?:care|service|support|complaint|feedback)|for\s*(?:complaints|feedback|queries)", text)
+    care_address = bool(care and re.search(r"(?<!\d)[1-9]\d{2}\s?\d{3}(?!\d)", text[care.end() : care.end() + 300]))
 
     unit = r"(?:g|gm|kg|ml|l|litre|liter|n|no|piece|unit)"
     legal = {
@@ -204,18 +209,18 @@ def check_compliance(
         ),
         "inclusive_of_all_taxes": _item(has(r"incl(?:\.|usive)?\s*(?:of\s*)?all\s*tax")),
         "unit_sale_price": _item(
-            has(rf"(?:unit\s*sale\s*price|\busp\b)[^0-9]{{0,20}}\d|(?:₹|\brs\.?)\s*\d+\.\d{{1,2}}\s*(?:/|per\s+){unit}\b"),
-            note="Placement next to the MRP is not checked.",
+            has(rf"(?:unit\s*sale\s*price|\busp\b)[^0-9]{{0,20}}\d+\.\d{{2}}(?!\d)|(?:₹|\brs\.?)\s*\d+\.\d{{2}}\s*(?:/|per\s+){unit}\b"),
+            note="Needs two decimal places; placement next to the MRP is not checked.",
         ),
         "month_year_of_manufacture": _item(mfg),
         "net_quantity": _item(
             has(rf"\bnet\s*(?:wt|weight|quantity|qty|content|vol(?:ume)?)\b\.?\s*[:\-]?\s*\d+(?:\.\d+)?\s*(?:{unit}s?|pcs)\b")
         ),
         "consumer_care_details": _item(
-            has(r"(?:consumer|customer)\s*(?:care|service|support|complaint|feedback)|for\s*(?:complaints|feedback|queries)")
+            care_address
             and has(r"(?<!\d)(?:1800[\s-]?\d{2,4}[\s-]?\d{3,4}|(?:\+91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}|0\d{2,4}[\s-]\d{6,8})(?!\d)")
             and has(r"[a-z0-9._%+-]+\s?@\s?[a-z0-9-]+\s?\.\s?[a-z]{2,}"),
-            note="Needs a care heading, telephone number and email address.",
+            note="Needs a care heading followed by an address with PIN code, plus telephone and email.",
         ),
     }
 
