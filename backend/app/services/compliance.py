@@ -26,7 +26,7 @@ _DATE = (
 _GAP = r"\s*\.?\s*(?:date|dt\.?|on)?\s*(?:of\s*(?:mfg|manufacture|packing|packaging))?\s*[:\-.]?\s*"
 
 _NUTRIENTS = {
-    "energy_kcal": r"\benergy\b|\bkcal\b|\bcalories\b",
+    "energy_kcal": r"energy|kcal|calories",
     "protein": r"\bprotein",
     "carbohydrates": r"\bcarbohydrate|\bcarbs\b",
     "total_sugars": r"\btotal\s*sugars?\b",
@@ -154,16 +154,23 @@ def check_compliance(
     imported = has(r"\bimported\s*(?:&\s*\w+\s*)?by\b|\bimporter\b")
     origin = has(r"country\s*of\s*origin|\bmade\s*in\s+[a-z]{3,}|\bproduct\s*of\s+[a-z]{3,}")
 
-    storage = has(r"\bstore\b.{0,30}\b(?:in|at|below|away)\b|keep\s*(?:refrigerated|frozen|in\s*a)|\bstorage\b|directions?\s*for\s*use|how\s*to\s*(?:use|prepare|cook)|refrigerate")
+    # OCR often drops spaces ("Storeinacooldryplace"), so these patterns do not require them
+    storage = has(r"\bstore\s*(?:in|at|below|away)|\bstore\b.{0,30}\b(?:in|at|below|away)\b|cool\s*(?:and|&|,)?\s*dry\s*place|keep\s*(?:refrigerated|frozen|in\s*a)|\bstorage\b|directions?\s*for\s*use|how\s*to\s*(?:use|prepare|cook)|refrigerate")
 
     uses_additives = has(_ADDITIVE_MENTION)
     additive_ok = True
     if uses_additives:
         numbered = has(r"\bins\s*\d{3}|\be[\s-]?\d{3}\b")
-        classed = has(rf"\b{_ADDITIVE_CLASS}\s*[\(\[:]")
+        opening = rf"{_ADDITIVE_CLASS}\s*[\(\[:]"
+        # Every INS / E number needs its own functional class in front of it
+        all_classed = all(
+            re.search(rf"{opening}[^\)\]\.;]*$", text[: m.start()])
+            for m in re.finditer(r"\bins\s*\d{3}|\be[\s-]?\d{3}\b", text)
+        )
+        classed = has(opening)
         flavoured = has(r"\bflavou?r(?:ing)?s?\b(?!\s*enhancer)")
         flavour_ok = has(r"(?:natural|nature[\s-]*identical|artificial)[\w\s,&-]{0,40}flavou?r")
-        additive_ok = (not numbered or classed) and (not flavoured or flavour_ok) and (classed or flavour_ok)
+        additive_ok = (not numbered or all_classed) and (not flavoured or flavour_ok) and (classed or flavour_ok)
 
     needs_warning = has(_SWEETENER_OR_MSG)
     warning = has(r"contains\s*(?:an?\s*)?(?:artificial|non[\s-]*caloric)?\s*sweetener|not\s*recommended\s*for|phenylketonur|not\s*for\s*(?:children|infants)")
@@ -189,7 +196,12 @@ def check_compliance(
 
     unit = r"(?:g|gm|kg|ml|l|litre|liter|n|no|piece|unit)"
     legal = {
-        "mrp": _item(has(r"(?:\bm\.?\s*r\.?\s*p\b\.?|maximum\s*retail\s*price)[^0-9]{0,40}\d")),
+        "mrp": _item(
+            has(
+                r"(?:\bm\.?\s*r\.?\s*p\.?|maximum\s*retail\s*price)\s*(?:\([^)]*\)\s*)?"
+                r"(?:incl(?:\.|usive)?\s*(?:of\s*)?all\s*taxes\s*)?[:\-.]?\s*(?:₹|rs\.?|inr)?\s*[:\-.]?\s*\d"
+            )
+        ),
         "inclusive_of_all_taxes": _item(has(r"incl(?:\.|usive)?\s*(?:of\s*)?all\s*tax")),
         "unit_sale_price": _item(
             has(rf"(?:unit\s*sale\s*price|\busp\b)[^0-9]{{0,20}}\d|(?:₹|\brs\.?)\s*\d+\.\d{{1,2}}\s*(?:/|per\s+){unit}\b"),

@@ -88,3 +88,16 @@ def test_pdf_includes_compliance_and_handles_retake():
     retake = check_compliance([], extract_fields([]))
     assert retake["assessed"] is False
     assert build_verification_pdf({"compliance": retake}).startswith(b"%PDF")
+
+
+@pytest.mark.parametrize(
+    "text,section,name,present",
+    [
+        ("MRP: see crimp 40", "legal_metrology", "mrp", False),
+        ("MRPRs.40.00", "legal_metrology", "mrp", True),
+        ("Storeinacooldryplace", "fssai", "storage_or_usage_instructions", True),
+        ("INS 322, sweetener (INS 955)", "fssai", "additive_and_flavour_declaration", False),
+    ],
+)
+def test_ocr_spacing_and_bare_numbers(text, section, name, present):
+    assert _check([text, "Some other label words here"])[section][name]["present"] is present

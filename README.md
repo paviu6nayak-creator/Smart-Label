@@ -38,6 +38,15 @@ Start the server, open <http://127.0.0.1:8000/docs>, expand `POST /verify/report
 
 `POST /verify` returns a `compliance` object, and the PDF lists each FSSAI (2020) and Legal Metrology (2011) declaration as True or False. False means "not found in this photo", so check every panel of the package. This is an automated screening aid, not a legal compliance certificate.
 
+### Synthetic test data
+
+`data/compliance/` holds 100 computer-drawn labels with a known True/False answer for every check. They test the rules, not accuracy on real packages.
+
+```powershell
+python src/eval/make_compliance_dataset.py
+python src/eval/eval_compliance.py
+```
+
 ## LLM Auto-Router Configuration
 
 - **Offline / CI default**: `LLM_PROVIDER=none`
