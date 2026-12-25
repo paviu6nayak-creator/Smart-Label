@@ -1,0 +1,210 @@
+"""FSSAI Labelling (2020) and Legal Metrology (2011) declaration checks.
+
+Each check reports whether a declaration was found in ONE label photo. ``present: False``
+means "not found in this photo", not necessarily "missing from the package".
+Font size, placement, contrast and the factual accuracy of a declaration are not checked.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+import cv2
+import numpy as np
+from rapidfuzz import fuzz
+
+from backend.app.services.allergen_engine import map_text_to_fssai
+from backend.app.services.extractor import group_ocr_into_rows
+
+_MONTH = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*"
+_DATE = (
+    rf"(?:\d{{1,2}}\s*[./-]\s*\d{{1,2}}\s*[./-]\s*\d{{2,4}}|(?:\d{{1,2}}\s*[-./ ]?\s*)?{_MONTH}\.?\s*[-./' ]?\s*\d{{2,4}}"
+    r"|(?:0?[1-9]|1[0-2])\s*[./-]\s*(?:20)?\d{2})"
+)
+# Short text allowed between a date heading and its date, e.g. "Mfg. Date:" or "PKD ON -"
+_GAP = r"\s*\.?\s*(?:date|dt\.?|on)?\s*(?:of\s*(?:mfg|manufacture|packing|packaging))?\s*[:\-.]?\s*"
+
+_NUTRIENTS = {
+    "energy_kcal": r"\benergy\b|\bkcal\b|\bcalories\b",
+    "protein": r"\bprotein",
+    "carbohydrates": r"\bcarbohydrate|\bcarbs\b",
+    "total_sugars": r"\btotal\s*sugars?\b",
+    "added_sugars": r"\badded\s*sugars?\b",
+    "total_fat": r"\btotal\s*fat\b|^\W*fat\b",
+    "saturated_fat": r"\bsaturated\b",
+    "trans_fat": r"\btrans\b",
+    "sodium": r"\bsodium\b",
+}
+
+_ADDITIVE_CLASS = (
+    r"(?:preservative|emulsifier|stabili[sz]er|antioxidant|acidity\s*regulator|raising\s*agent|thickener|colou?r"
+    r"|flavou?r\s*enhancer|sweetener|humectant|anti[\s-]*caking\s*agent|flour\s*treatment\s*agent|gelling\s*agent)s?"
+)
+_ADDITIVE_MENTION = rf"\bins\s*\d{{3}}|\be[\s-]?\d{{3}}\b|\b{_ADDITIVE_CLASS}\b|\bflavou?r(?:ing)?s?\b"
+_SWEETENER_OR_MSG = (
+    r"aspartame|sucralose|acesulfame|saccharin|neotame|steviol|monosodium\s*glutamate"
+    r"|\bins\s*[\(\[]?\s*(?:621|950|951|954|955|960|961)\b"
+)
+
+
+def _item(present: bool, applicable: bool | None = True, note: str = "") -> dict[str, Any]:
+    """One check. applicable=None means the label alone cannot tell whether the rule applies."""
+    return {"present": bool(present), "applicable": applicable, "note": note}
+
+
+def detect_food_symbol(image_path: str) -> str | None:
+    """Find the veg / non-veg mark: a coloured square outline with a filled circle or triangle inside."""
+    image = cv2.imread(image_path)
+    if image is None:
+        return None
+    hsv = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)
+    masks = {
+        "vegetarian": cv2.inRange(hsv, (40, 80, 50), (90, 255, 255)),
+        "non_vegetarian": cv2.inRange(hsv, (0, 80, 40), (20, 255, 190))
+        | cv2.inRange(hsv, (170, 80, 40), (180, 255, 190)),
+    }
+    for kind, mask in masks.items():
+        contours, hierarchy = cv2.findContours(mask, cv2.RETR_TREE, cv2.CHAIN_APPROX_SIMPLE)
+        if hierarchy is None:
+            continue
+        tree = hierarchy[0]  # [next, previous, first_child, parent]
+        for index, inner in enumerate(contours):
+            hole = tree[index][3]
+            outer = tree[hole][3] if hole >= 0 else -1
+            if outer < 0:
+                continue
+            square = contours[outer]
+            x, y, w, h = cv2.boundingRect(square)
+            if w < 10 or not 0.8 <= w / h <= 1.25:
+                continue
+            if len(cv2.approxPolyDP(square, 0.04 * cv2.arcLength(square, True), True)) != 4:
+                continue
+            if not 0.08 <= cv2.contourArea(inner) / (w * h) <= 0.6:
+                continue
+            ix, iy, iw, ih = cv2.boundingRect(inner)
+            if abs((ix + iw / 2) - (x + w / 2)) > 0.15 * w or abs((iy + ih / 2) - (y + h / 2)) > 0.2 * h:
+                continue
+            corners = len(cv2.approxPolyDP(inner, 0.04 * cv2.arcLength(inner, True), True))
+            circularity = 4 * np.pi * cv2.contourArea(inner) / max(cv2.arcLength(inner, True), 1.0) ** 2
+            is_circle = corners > 4 and circularity > 0.75
+            if is_circle or (kind == "non_vegetarian" and corners == 3):
+                return kind
+    return None
+
+
+def check_compliance(
+    ocr_lines: list[dict[str, Any]],
+    extracted: dict[str, Any],
+    reference: dict[str, Any] | None = None,
+    image_path: str | None = None,
+) -> dict[str, Any]:
+    """Return present/applicable results for every FSSAI and Legal Metrology declaration."""
+    if extracted.get("ocr_quality") == "low_confidence_retake":
+        return {"assessed": False, "note": "Photo too unclear to check. Please retake it.", "fssai": {}, "legal_metrology": {}}
+
+    rows = group_ocr_into_rows(ocr_lines)
+    text = re.sub(r"\s+", " ", " ".join(rows)).lower()
+
+    def has(pattern: str) -> bool:
+        return re.search(pattern, text, re.IGNORECASE) is not None
+
+    # --- Name, ingredients, nutrition ---
+    name = str((reference or {}).get("product_name") or "").strip().lower()
+    name_found = len(name) >= 4 and fuzz.partial_ratio(name, text) >= 85 and len(text) >= len(name)
+
+    has_ingredients = has(r"\bingredients?\b")
+    quid = has_ingredients and re.search(r"\d+(?:\.\d+)?\s*%", text.split("ingredient", 1)[1][:600]) is not None
+
+    nutrients: dict[str, bool] = {}
+    for key, pattern in _NUTRIENTS.items():
+        nutrients[key] = any(
+            re.search(pattern, row, re.IGNORECASE)
+            and not re.search(r"\bingredients?\b", row, re.IGNORECASE)
+            and re.search(r"\d", row + " " + (rows[i + 1] if i + 1 < len(rows) else ""))
+            for i, row in enumerate(rows)
+        )
+    missing_nutrients = [k for k, found in nutrients.items() if not found]
+
+    # --- Symbol, licence, identity ---
+    symbol = detect_food_symbol(image_path) if image_path else None
+    licence = has(r"(?:fssai|lic)[^0-9]{0,40}(?<!\d)[12](?:[\s-]?\d){13}(?!\d)")
+
+    identity = r"(?:manufactured|mfd\.?|mfg\.?|marketed|mktd\.?|packed|imported)\s*(?:&|and)?\s*(?:packed|marketed)?\s*(?:by|for)\b"
+    match = re.search(identity, text)
+    has_pin = bool(match and re.search(r"(?<!\d)[1-9]\d{2}\s?\d{3}(?!\d)", text[match.end() : match.end() + 250]))
+
+    # --- Dates ---
+    mfg = has(rf"\b(?:mfd|mfg|manufactured|manufacturing|pkd|packed|packaging|date\s*of\s*(?:mfg|manufacture|packing)){_GAP}{_DATE}")
+    expiry = has(rf"\b(?:exp|expiry|expires?|use\s*by){_GAP}{_DATE}")
+
+    # --- Allergens ---
+    detected = map_text_to_fssai(text)
+    allergen_data = extracted.get("allergens", {})
+    any_allergen = any(allergen_data.get(k) for k in ("declared_allergens", "inferred_from_ingredients")) or bool(
+        (reference or {}).get("allergens")
+    )
+    contains = any(
+        map_text_to_fssai(m.group(1))
+        for m in re.finditer(r"(?<!may )(?<!not )\bcontains\b\s*:?\s*([^.;]{1,100})", text)
+    )
+
+    batch = has(r"(?:\bbatch|\blot|\bb\.\s*no|\bcode)\s*(?:no\.?|number|code)?\s*[:\-.#]?\s*(?=[a-z/-]*\d)[a-z0-9/-]{2,}")
+
+    imported = has(r"\bimported\s*(?:&\s*\w+\s*)?by\b|\bimporter\b")
+    origin = has(r"country\s*of\s*origin|\bmade\s*in\s+[a-z]{3,}|\bproduct\s*of\s+[a-z]{3,}")
+
+    storage = has(r"\bstore\b.{0,30}\b(?:in|at|below|away)\b|keep\s*(?:refrigerated|frozen|in\s*a)|\bstorage\b|directions?\s*for\s*use|how\s*to\s*(?:use|prepare|cook)|refrigerate")
+
+    uses_additives = has(_ADDITIVE_MENTION)
+    additive_ok = True
+    if uses_additives:
+        numbered = has(r"\bins\s*\d{3}|\be[\s-]?\d{3}\b")
+        classed = has(rf"\b{_ADDITIVE_CLASS}\s*[\(\[:]")
+        flavoured = has(r"\bflavou?r(?:ing)?s?\b(?!\s*enhancer)")
+        flavour_ok = has(r"(?:natural|nature[\s-]*identical|artificial)[\w\s,&-]{0,40}flavou?r")
+        additive_ok = (not numbered or classed) and (not flavoured or flavour_ok) and (classed or flavour_ok)
+
+    needs_warning = has(_SWEETENER_OR_MSG)
+    warning = has(r"contains\s*(?:an?\s*)?(?:artificial|non[\s-]*caloric)?\s*sweetener|not\s*recommended\s*for|phenylketonur|not\s*for\s*(?:children|infants)")
+
+    fssai = {
+        "food_name": _item(name_found, note="Matched against the barcode's product name; front-of-pack placement not checked."),
+        "ingredient_list": _item(has_ingredients, note="Descending order cannot be verified from a label."),
+        "quid_percentage": _item(bool(quid), None, "Required only for key or emphasised ingredients."),
+        "nutrition_panel": _item(not missing_nutrients, note=f"Missing: {', '.join(missing_nutrients)}" if missing_nutrients else ""),
+        "veg_nonveg_symbol": _item(symbol is not None, note=symbol.replace("_", "-") if symbol else "Symbol not detected in the image."),
+        "fssai_logo": _item(has(r"\bfssai\b"), note="Detected from the logo text only."),
+        "fssai_licence_number": _item(licence, note="14 digits near 'FSSAI' or 'Lic'."),
+        "manufacturer_details": _item(has_pin, note="Needs 'Manufactured/Marketed/Packed/Imported by' and a PIN code."),
+        "manufacture_date": _item(mfg, note="May be omitted for foods with a shelf life of 7 days or less."),
+        "expiry_or_use_by_date": _item(expiry, note="'Best before' alone does not count."),
+        "allergen_contains_statement": _item(contains, bool(any_allergen or detected), "Sulphite level (10 mg/kg) cannot be measured from a label."),
+        "batch_or_lot_number": _item(batch),
+        "country_of_origin": _item(origin, imported, "Required on imported food."),
+        "storage_or_usage_instructions": _item(storage, None, "Required where necessary."),
+        "additive_and_flavour_declaration": _item(uses_additives and additive_ok, uses_additives, "Needs functional class with INS number/name, and flavour category."),
+        "statutory_warning": _item(warning, needs_warning, "The rectangular box is not checked."),
+    }
+
+    unit = r"(?:g|gm|kg|ml|l|litre|liter|n|no|piece|unit)"
+    legal = {
+        "mrp": _item(has(r"(?:\bm\.?\s*r\.?\s*p\b\.?|maximum\s*retail\s*price)[^0-9]{0,40}\d")),
+        "inclusive_of_all_taxes": _item(has(r"incl(?:\.|usive)?\s*(?:of\s*)?all\s*tax")),
+        "unit_sale_price": _item(
+            has(rf"(?:unit\s*sale\s*price|\busp\b)[^0-9]{{0,20}}\d|(?:₹|\brs\.?)\s*\d+\.\d{{1,2}}\s*(?:/|per\s+){unit}\b"),
+            note="Placement next to the MRP is not checked.",
+        ),
+        "month_year_of_manufacture": _item(mfg),
+        "net_quantity": _item(
+            has(rf"\bnet\s*(?:wt|weight|quantity|qty|content|vol(?:ume)?)\b\.?\s*[:\-]?\s*\d+(?:\.\d+)?\s*(?:{unit}s?|pcs)\b")
+        ),
+        "consumer_care_details": _item(
+            has(r"(?:consumer|customer)\s*(?:care|service|support|complaint|feedback)|for\s*(?:complaints|feedback|queries)")
+            and has(r"(?<!\d)(?:1800[\s-]?\d{2,4}[\s-]?\d{3,4}|(?:\+91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}|0\d{2,4}[\s-]\d{6,8})(?!\d)")
+            and has(r"[a-z0-9._%+-]+\s?@\s?[a-z0-9-]+\s?\.\s?[a-z]{2,}"),
+            note="Needs a care heading, telephone number and email address.",
+        ),
+    }
+
+    return {"assessed": True, "note": "", "fssai": fssai, "legal_metrology": legal}

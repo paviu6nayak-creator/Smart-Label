@@ -51,6 +51,17 @@ def _section_table(
     return table
 
 
+def _check_row(name: str, check: dict[str, Any]) -> tuple[str, str]:
+    """Format one compliance check as a True/False table row."""
+    result = "True" if check.get("present") else "False"
+    if check.get("applicable") is False:
+        result += " (not required for this label)"
+    elif check.get("applicable") is None:
+        result += " (requirement depends on the product)"
+    note = check.get("note")
+    return name.replace("_", " ").capitalize(), f"{result} - {note}" if note else result
+
+
 def build_verification_pdf(verification: dict[str, Any]) -> bytes:
     """Return a PDF that summarizes one `/verify` response.
 
@@ -140,6 +151,25 @@ def build_verification_pdf(verification: dict[str, Any]) -> bytes:
                 )
         if comparison_rows:
             story.extend([Paragraph("Verification Results", heading), _section_table(comparison_rows, body, label)])
+
+    compliance = verification.get("compliance") or {}
+    if compliance:
+        if not compliance.get("assessed", True):
+            story.extend(
+                [
+                    Paragraph("Label Declaration Compliance", heading),
+                    _paragraph(f"Not assessed. {compliance.get('note', '')}", body),
+                ]
+            )
+        for key, section_title in (
+            ("fssai", "FSSAI Declarations (Labelling and Display Regulations, 2020)"),
+            ("legal_metrology", "Legal Metrology Declarations (Packaged Commodities Rules, 2011)"),
+        ):
+            checks = compliance.get(key) or {}
+            if checks:
+                story.extend(
+                    [Paragraph(section_title, heading), _section_table([_check_row(n, c) for n, c in checks.items()], body, label)]
+                )
 
     alerts = validation.get("allergen_alerts") or []
     if alerts:

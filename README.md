@@ -34,6 +34,10 @@ AI-powered food product label verification system built with free and open-sourc
 
 Start the server, open <http://127.0.0.1:8000/docs>, expand `POST /verify/report.pdf`, click **Try it out**, choose a label photo, click **Execute**, then **Download file**.
 
+## Label Declaration Checks
+
+`POST /verify` returns a `compliance` object, and the PDF lists each FSSAI (2020) and Legal Metrology (2011) declaration as True or False. False means "not found in this photo", so check every panel of the package. This is an automated screening aid, not a legal compliance certificate.
+
 ## LLM Auto-Router Configuration
 
 - **Offline / CI default**: `LLM_PROVIDER=none`

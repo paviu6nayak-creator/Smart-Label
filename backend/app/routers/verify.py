@@ -11,6 +11,7 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
 
 from backend.app.routers.report import download_verification_report
+from backend.app.services.compliance import check_compliance
 from backend.app.services.ocr import ImageReadError, run_ocr
 from backend.app.services.router import route_and_extract
 from backend.app.services.validator import build_reference_from_barcode, validate_extracted
@@ -43,6 +44,7 @@ def verify_label(
         resolved_barcode = barcode or extracted.get("barcode")
         reference = build_reference_from_barcode(resolved_barcode)
         validation = validate_extracted(extracted, reference)
+        compliance = check_compliance(ocr_lines, extracted, reference, image_path=tmp_path)
 
         return {
             "barcode": resolved_barcode,
@@ -52,6 +54,7 @@ def verify_label(
             "extracted": extracted,
             "reference": reference,
             "validation": validation,
+            "compliance": compliance,
         }
     finally:
         if tmp_path and os.path.exists(tmp_path):
