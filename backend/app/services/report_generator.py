@@ -113,6 +113,8 @@ def build_verification_pdf(verification: dict[str, Any]) -> bytes:
                 ("Product", (verification.get("reference") or {}).get("product_name")),
                 ("Barcode", verification.get("barcode")),
                 ("Extraction route", verification.get("route")),
+                ("Photos uploaded", verification.get("photo_count")),
+                ("Unclear photos (retake)", ", ".join(map(str, verification.get("unreadable_photos") or [])) or "None"),
                 ("OCR lines detected", verification.get("ocr_line_count")),
                 ("OCR confidence", extracted.get("mean_confidence")),
             ], body, label,

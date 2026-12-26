@@ -16,6 +16,7 @@ data/*.parquet
 data/*.json
 data/*.zip
 data/off_india/images/
+data/my_photos/
 # Needed to rerun the evaluation and reference lookup
 !data/answer_key.csv
 !data/packsense_india_usable.csv

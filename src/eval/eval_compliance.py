@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from backend.app.services.compliance import check_compliance  # noqa: E402
+from backend.app.services.compliance import check_compliance_panels, combine_panels  # noqa: E402
 from backend.app.services.extractor import extract_fields  # noqa: E402
 
 DATA_DIR = ROOT / "data" / "compliance"
@@ -49,20 +49,11 @@ def _check_row(engine: str, data_dir: Path, row: dict[str, str]) -> dict:
     if engine == "text":
         lines = _text_lines(row)
     else:
-        lines = []
-        for i, path in enumerate(paths):
-            # Shift each panel downwards so rows from different photos never merge
-            for line in _ocr_lines(engine, path):
-                lines.append({**line, "box": [[x, y + i * 100_000] for x, y in line["box"]]})
+        panels = [_ocr_lines(engine, path) for path in paths]
+        lines = combine_panels(panels)
     extracted = extract_fields(lines)
-    reference = {"product_name": row["product_name"]}
-    merged: dict = {}
-    for path in paths:  # the veg / non-veg symbol may be on any panel
-        result = check_compliance(lines, extracted, reference, image_path=path)
-        for name, check in {**result["fssai"], **result["legal_metrology"]}.items():
-            if name not in merged or check["present"]:
-                merged[name] = check
-    return merged
+    result = check_compliance_panels(lines, extracted, {"product_name": row["product_name"]}, paths)
+    return {**result["fssai"], **result["legal_metrology"]}
 
 
 def evaluate(engine: str, data_dir: Path = DATA_DIR, labels: str = "labels.csv") -> dict[str, dict[str, int]]:

@@ -32,11 +32,11 @@ AI-powered food product label verification system built with free and open-sourc
 
 ## Download a PDF Report
 
-Start the server, open <http://127.0.0.1:8000/docs>, expand `POST /verify/report.pdf`, click **Try it out**, choose a label photo, click **Execute**, then **Download file**.
+Start the server, open <http://127.0.0.1:8000/docs>, expand `POST /verify/report.pdf`, click **Try it out**, add one or more photos of the same product (up to 8), click **Execute**, then **Download file**.
 
 ## Label Declaration Checks
 
-`POST /verify` returns a `compliance` object, and the PDF lists each FSSAI (2020) and Legal Metrology (2011) declaration as True or False. False means "not found in this photo", so check every panel of the package. This is an automated screening aid, not a legal compliance certificate.
+`POST /verify` returns a `compliance` object, and the PDF lists each FSSAI (2020) and Legal Metrology (2011) declaration as True or False. False means "not found in the readable photos", so upload every side of the package. Unclear photos are listed in `unreadable_photos`. This is an automated screening aid, not a legal compliance certificate.
 
 ### Synthetic test data
 
@@ -60,6 +60,22 @@ python src/eval/eval_compliance.py --data data/off_india --labels tuning.csv
 ```
 
 Fix rules using `tuning.csv` only; run `--labels holdout.csv` to measure the result. Photos are CC BY-SA, from Open Food Facts contributors.
+
+### Your own photos
+
+Put each product's photos in `data/my_photos/<product name>/`, using the name printed on the pack as the folder name. Then:
+
+```powershell
+python src/make_answer_sheet.py
+```
+
+Fill `tuning.csv` and `holdout.csv` with `1`, `0` or blank, then:
+
+```powershell
+python src/eval/eval_compliance.py --data data/my_photos --labels tuning.csv
+```
+
+Fix rules using `tuning.csv` only, and measure with `holdout.csv`.
 
 ## LLM Auto-Router Configuration
 

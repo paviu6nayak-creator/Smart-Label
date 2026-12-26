@@ -225,3 +225,29 @@ def check_compliance(
     }
 
     return {"assessed": True, "note": "", "fssai": fssai, "legal_metrology": legal}
+
+
+def combine_panels(panels: list[list[dict[str, Any]]]) -> list[dict[str, Any]]:
+    """Join OCR lines from several photos of one product, keeping each photo's rows apart."""
+    return [
+        {**line, "box": [[x, y + i * 100_000] for x, y in line.get("box") or []]}
+        for i, lines in enumerate(panels)
+        for line in lines
+    ]
+
+
+def check_compliance_panels(
+    ocr_lines: list[dict[str, Any]],
+    extracted: dict[str, Any],
+    reference: dict[str, Any] | None,
+    image_paths: list[str],
+) -> dict[str, Any]:
+    """Run the checks over all photos; the veg / non-veg symbol may be on any one of them."""
+    merged = check_compliance(ocr_lines, extracted, reference, image_path=image_paths[0])
+    for path in image_paths[1:]:
+        result = check_compliance(ocr_lines, extracted, reference, image_path=path)
+        for group in ("fssai", "legal_metrology"):
+            for name, check in result[group].items():
+                if check["present"]:
+                    merged[group][name] = check
+    return merged
