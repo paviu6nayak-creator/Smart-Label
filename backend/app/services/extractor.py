@@ -421,12 +421,10 @@ def _match_nutrition_key(
         ),
     }
 
-    exact_matches: list[tuple[str, int, int]] = []
+    exact_matches: list[tuple[str, int, int, int]] = []
 
     for key, keywords in NUTRITION_KEYWORDS.items():
-
         for keyword in keywords:
-
             pattern = (
                 r"\b"
                 + r"\s+".join(
@@ -443,14 +441,24 @@ def _match_nutrition_key(
             )
 
             if match:
+                priority = 1
+
+                if key == "sugars_g":
+                    if keyword in {
+                        "total sugars",
+                        "of which sugars",
+                        "of which sugar",
+                    }:
+                        priority = 0
+                    elif keyword == "added sugars":
+                        priority = 2
+
                 exact_matches.append(
-                    (key, match.end(), len(keyword))
+                    (key, match.end(), len(keyword), priority)
                 )
 
     for key, patterns in aliases.items():
-
         for pattern in patterns:
-
             match = re.search(
                 pattern,
                 line,
@@ -459,18 +467,12 @@ def _match_nutrition_key(
 
             if match:
                 exact_matches.append(
-                    (
-                        key,
-                        match.end(),
-                        len(match.group()),
-                    )
+                    (key, match.end(), len(match.group()), 1)
                 )
 
     if exact_matches:
-
         exact_matches.sort(
-            key=lambda item: (item[2], item[1]),
-            reverse=True,
+            key=lambda item: (item[3], -item[2], -item[1])
         )
 
         return exact_matches[0][0], exact_matches[0][1]
@@ -766,6 +768,30 @@ def _extract_nutrition(
             "key": key,
             "label_end": label_end,
         })
+
+    def sugar_label_priority(label):
+        if label["key"] != "sugars_g":
+            return 1
+
+        text = label["text"]
+
+        if re.search(
+            r"\b(?:total\s+sugars?|of\s+which\s+sugars?)\b",
+            text,
+            flags=re.IGNORECASE,
+        ):
+            return 0
+
+        if re.search(
+            r"\badded\s+sugars?\b",
+            text,
+            flags=re.IGNORECASE,
+        ):
+            return 2
+
+        return 1
+
+    labels.sort(key=sugar_label_priority)
 
     # First pass: values in the same OCR detection as the label.
 
