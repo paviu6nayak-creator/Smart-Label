@@ -733,7 +733,36 @@
 
 .verification-field h4 {
   color: #237b4b;
+}
+
+.field-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
   margin-bottom: 10px;
+}
+
+.verification-field .field-value {
+  white-space: pre-line;
+}
+
+.language-picker {
+  display: block;
+  margin-top: 25px;
+  padding: 0 14px;
+  font-size: 12px;
+  color: #9bb6a8;
+}
+
+.language-picker select {
+  width: 100%;
+  margin-top: 8px;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid #2f5042;
+  background: #1f3d32;
+  color: white;
 }
 
 .verification-field strong,

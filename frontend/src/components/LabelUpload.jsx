@@ -5,7 +5,9 @@ import VerificationResult from "./VerificationResult";
 
 const MAX_PHOTOS = 8;
 
+import { useT } from "../i18n";
 function LabelUpload({ barcode, onMessage }) {
+  const t = useT();
   const [photos, setPhotos] = useState([]);
   const [dragging, setDragging] = useState(false);
   const [result, setResult] = useState(null);
@@ -20,8 +22,8 @@ function LabelUpload({ barcode, onMessage }) {
 
   const addFiles = (list) => {
     const images = [...list].filter((file) => file.type.startsWith("image/"));
-    if (images.length < list.length) onMessage("Only image files can be added.");
-    else if (photos.length + images.length > MAX_PHOTOS) onMessage(`You can add up to ${MAX_PHOTOS} photos.`);
+    if (images.length < list.length) onMessage(t("Only image files can be added."));
+    else if (photos.length + images.length > MAX_PHOTOS) onMessage(t("You can add up to 8 photos."));
     else onMessage("");
 
     const added = images
@@ -41,7 +43,7 @@ function LabelUpload({ barcode, onMessage }) {
 
   const analyze = async () => {
     if (!photos.length) {
-      onMessage("Please upload a food label image first.");
+      onMessage(t("Please upload a food label image first."));
       return;
     }
     setIsAnalyzing(true);
@@ -55,7 +57,7 @@ function LabelUpload({ barcode, onMessage }) {
     try {
       const response = await api.post("/verify", formData);
       setResult(response.data);
-      onMessage("Food label analysis completed.");
+      onMessage(t("Food label analysis completed."));
     } catch (error) {
       onMessage(await errorMessage(error, "Unable to analyze the food label. Please try again."));
     } finally {
@@ -113,11 +115,11 @@ function LabelUpload({ barcode, onMessage }) {
           <div className="upload-icon">
             <Upload size={32} />
           </div>
-          <h3>{photos.length ? "Add More Photos" : "Upload Your Food Label"}</h3>
+          <h3>{t(photos.length ? "Add More Photos" : "Upload Your Food Label")}</h3>
           <p>
-            Drag your images here or <span>browse files</span>
+            {t("Drag your images here or")} <span>{t("browse files")}</span>
           </p>
-          <small>Up to {MAX_PHOTOS} photos of one product. Include every side of the pack.</small>
+          <small>{t("Up to 8 photos of one product. Include every side of the pack.")}</small>
         </label>
 
         {photos.length > 0 && (
@@ -130,7 +132,7 @@ function LabelUpload({ barcode, onMessage }) {
                 </figcaption>
                 <button type="button" className="remove-button" onClick={() => removePhoto(photo)}>
                   <X size={16} />
-                  Remove
+                  {t("Remove")}
                 </button>
               </figure>
             ))}
@@ -138,7 +140,7 @@ function LabelUpload({ barcode, onMessage }) {
         )}
 
         <button type="button" className="primary-button upload-button" onClick={analyze} disabled={isAnalyzing}>
-          {isAnalyzing ? "Analyzing..." : "Analyze Label"}
+          {t(isAnalyzing ? "Analyzing..." : "Analyze Label")}
           <Sparkles size={17} />
         </button>
       </div>

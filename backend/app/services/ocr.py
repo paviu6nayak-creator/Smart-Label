@@ -95,9 +95,9 @@ def _enhance_for_ocr(img: np.ndarray) -> np.ndarray:
     enhanced = cv2.cvtColor(
         cv2.merge((enhanced_lightness, a_channel, b_channel)), cv2.COLOR_LAB2BGR
     )
-    denoised = cv2.fastNlMeansDenoisingColored(enhanced, None, 3, 3, 7, 21)
-    blurred = cv2.GaussianBlur(denoised, (0, 0), 1.0)
-    return cv2.addWeighted(denoised, 1.35, blurred, -0.35, 0)
+    # No non-local-means denoising: it took over a second per photo.
+    blurred = cv2.GaussianBlur(enhanced, (0, 0), 1.0)
+    return cv2.addWeighted(enhanced, 1.35, blurred, -0.35, 0)
 
 
 def _readable_line_count(lines: list[dict[str, Any]]) -> int:
@@ -178,6 +178,15 @@ def _parse_predict_output(raw: Any) -> list[dict[str, Any]]:
 
     items.sort(key=_sort_key)
     return items
+
+
+def warm_up() -> None:
+    """Load the OCR models ahead of time so the first scan does not wait for them."""
+    try:
+        with _OCR_LOCK:
+            _get_ocr_engine()
+    except Exception:  # the first request will try again and report the error
+        logger.warning("Could not load the OCR models at startup", exc_info=True)
 
 
 def run_ocr(image_path: str) -> list[dict[str, Any]]:

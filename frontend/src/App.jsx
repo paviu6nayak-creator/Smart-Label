@@ -19,6 +19,7 @@ import { api, errorMessage } from "./api";
 import BarcodeScanner from "./components/BarcodeScanner";
 import LabelUpload from "./components/LabelUpload";
 import ProductResult from "./components/ProductResult";
+import { LANGUAGES, LanguageContext, savedLanguage, saveLanguage, translator } from "./i18n";
 import "./App.css";
 
 const NAV = [
@@ -29,6 +30,12 @@ const NAV = [
 ];
 
 function App() {
+  const [language, setLanguage] = useState(savedLanguage);
+  const t = translator(language);
+  const changeLanguage = (code) => {
+    saveLanguage(code);
+    setLanguage(code);
+  };
   const [barcode, setBarcode] = useState("");
   const [message, setMessage] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
@@ -52,7 +59,7 @@ function App() {
     const cleanBarcode = code.trim();
 
     if (!cleanBarcode) {
-      setMessage("Please enter a product barcode.");
+      setMessage(t("Please enter a product barcode."));
       return;
     }
 
@@ -86,6 +93,7 @@ function App() {
   };
 
   return (
+    <LanguageContext.Provider value={language}>
     <div className="app">
 
       {/* SIDEBAR */}
@@ -102,7 +110,7 @@ function App() {
           </div>
         </div>
 
-        <div className="nav-heading">MENU</div>
+        <div className="nav-heading">{t("MENU")}</div>
 
         <nav className="navigation">
           {NAV.map(([href, label, Icon]) => (
@@ -116,20 +124,28 @@ function App() {
               }}
             >
               <Icon size={19} />
-              {label}
+              {t(label)}
             </a>
           ))}
         </nav>
+
+        <label className="language-picker">
+          {t("Language")}
+          <select value={language} onChange={(e) => changeLanguage(e.target.value)}>
+            {LANGUAGES.map(([code, name]) => (
+              <option key={code} value={code}>{name}</option>
+            ))}
+          </select>
+        </label>
 
         <div className="sidebar-bottom">
           <div className="help-card">
             <ShieldCheck size={25} />
 
-            <h4>Stay Safe.</h4>
+            <h4>{t("Stay Safe.")}</h4>
 
             <p>
-              Make informed choices with
-              AI-powered label intelligence.
+              {t("Make informed choices with AI-powered label intelligence.")}
             </p>
           </div>
 
@@ -157,12 +173,12 @@ function App() {
           </button>
 
           <div className="breadcrumb">
-            Workspace <span>/</span> Dashboard
+            {t("Workspace")} <span>/</span> {t("Dashboard")}
           </div>
 
           <div className={`topbar-right ${online === false ? "offline" : ""}`} role="status">
             <span className="status-dot"></span>
-            <span>{online === null ? "Checking..." : online ? "System Ready" : "Server Offline"}</span>
+            <span>{t(online === null ? "Checking..." : online ? "System Ready" : "Server Offline")}</span>
           </div>
 
         </header>
@@ -175,23 +191,20 @@ function App() {
 
             <div className="welcome-tag">
               <Sparkles size={15} />
-              YOUR AI FOOD ASSISTANT
+              {t("YOUR AI FOOD ASSISTANT")}
             </div>
 
             <h1>
-              Know What's
-              <span> Inside.</span>
+              {t("Know What's")}
+              <span> {t("Inside.")}</span>
             </h1>
 
             <p>
-              Discover what's really in your food.
-              Scan barcodes, analyze product labels
-              and verify nutritional information
-              with intelligent AI technology.
+              {t("Discover what's really in your food. Scan barcodes, analyze product labels and verify nutritional information with intelligent AI technology.")}
             </p>
 
             <a href="#barcode" className="hero-button">
-              Get Started
+              {t("Get Started")}
               <ArrowRight size={18} />
             </a>
 
@@ -223,8 +236,8 @@ function App() {
             </div>
 
             <div>
-              <h3>Barcode</h3>
-              <p>Product Identification</p>
+              <h3>{t("Barcode")}</h3>
+              <p>{t("Product Identification")}</p>
             </div>
           </div>
 
@@ -234,8 +247,8 @@ function App() {
             </div>
 
             <div>
-              <h3>OCR Analysis</h3>
-              <p>Food Label Extraction</p>
+              <h3>{t("OCR Analysis")}</h3>
+              <p>{t("Food Label Extraction")}</p>
             </div>
           </div>
 
@@ -245,8 +258,8 @@ function App() {
             </div>
 
             <div>
-              <h3>AI Verification</h3>
-              <p>Claim Consistency</p>
+              <h3>{t("AI Verification")}</h3>
+              <p>{t("Claim Consistency")}</p>
             </div>
           </div>
 
@@ -256,8 +269,8 @@ function App() {
             </div>
 
             <div>
-              <h3>Multilingual</h3>
-              <p>Works Across Languages</p>
+              <h3>{t("Multilingual")}</h3>
+              <p>{t("Works Across Languages")}</p>
             </div>
           </div>
 
@@ -269,8 +282,8 @@ function App() {
 
           <div className="section-heading">
             <div>
-              <h2>Barcode</h2>
-              <p>Enter the product barcode</p>
+              <h2>{t("Barcode")}</h2>
+              <p>{t("Enter the product barcode")}</p>
             </div>
 
             <div className="heading-icon">
@@ -285,11 +298,10 @@ function App() {
             </div>
 
             <div className="barcode-content">
-              <h3>Scan or Enter Barcode</h3>
+              <h3>{t("Scan or Enter Barcode")}</h3>
 
               <p>
-                Enter the barcode number printed
-                on your food product packaging.
+                {t("Enter the barcode number printed on your food product packaging.")}
               </p>
 
               <form
@@ -302,7 +314,7 @@ function App() {
 
                   <input
                     type="text"
-                    placeholder="Enter barcode number..."
+                    placeholder={t("Enter barcode number...")}
                     aria-label="Barcode number"
                     inputMode="numeric"
                     value={barcode}
@@ -315,7 +327,7 @@ function App() {
   className="primary-button"
   disabled={isSearching}
 >
-  {isSearching ? "Searching..." : "Verify Product"}
+  {t(isSearching ? "Searching..." : "Verify Product")}
   <ArrowRight size={17} />
 </button>
 
@@ -336,8 +348,8 @@ function App() {
 
           <div className="section-heading">
             <div>
-              <h2>Analyze Food Label</h2>
-              <p>Upload a product label for intelligent analysis.</p>
+              <h2>{t("Analyze Food Label")}</h2>
+              <p>{t("Upload a product label for intelligent analysis.")}</p>
             </div>
 
             <div className="heading-icon">
@@ -354,7 +366,7 @@ function App() {
 
           <div className="section-heading">
             <div>
-              <h2>Smart Verification</h2>
+              <h2>{t("Smart Verification")}</h2>
             </div>
           </div>
 
@@ -362,28 +374,25 @@ function App() {
 
             <div className="feature-card">
               <ShieldCheck size={27} />
-              <h3>Label Verification</h3>
+              <h3>{t("Label Verification")}</h3>
               <p>
-                Check product information
-                and label claim consistency.
+                {t("Check product information and label claim consistency.")}
               </p>
             </div>
 
             <div className="feature-card">
               <Activity size={27} />
-              <h3>Nutrition Analysis</h3>
+              <h3>{t("Nutrition Analysis")}</h3>
               <p>
-                Understand nutritional values
-                and food composition.
+                {t("Understand nutritional values and food composition.")}
               </p>
             </div>
 
             <div className="feature-card">
               <FileCheck size={27} />
-              <h3>Detailed Reports</h3>
+              <h3>{t("Detailed Reports")}</h3>
               <p>
-                View product verification
-                and analysis reports.
+                {t("View product verification and analysis reports.")}
               </p>
             </div>
 
@@ -395,7 +404,7 @@ function App() {
 
         {message && (
           <div className="message-box" role="alert">
-            <span>{message}</span>
+            <span>{t(message)}</span>
 
             <button aria-label="Dismiss message" onClick={() => setMessage("")}>
               <X size={17} />
@@ -410,6 +419,7 @@ function App() {
       </main>
 
     </div>
+    </LanguageContext.Provider>
   );
 }
 

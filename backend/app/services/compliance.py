@@ -120,6 +120,19 @@ def check_compliance(
         found = re.search(pattern, text, re.IGNORECASE)
         return printed[found.start() : found.end() + after].strip() if found else ""
 
+    def pick(found: str, pattern: str) -> str:
+        """The part of ``found`` matching ``pattern`` (its first group if it has one)."""
+        match_ = re.search(pattern, found, re.IGNORECASE)
+        return (match_.group(match_.lastindex or 0) if match_ else found).strip()
+
+    def pick_unit(pattern: str, unit: str) -> str:
+        """The "/ g" style unit printed right after a unit sale price, unless the match already has it."""
+        found = re.search(pattern, text, re.IGNORECASE)
+        if not found or re.search(rf"{unit}$", found.group(0), re.IGNORECASE):
+            return ""
+        after = re.match(rf"\s*(?:/|per\s+){unit}\b", printed[found.end() :], re.IGNORECASE)
+        return after.group(0).rstrip() if after else ""
+
     # --- Name, ingredients, nutrition ---
     name = str((reference or {}).get("product_name") or "").strip().lower()
     name_found = len(name) >= 4 and fuzz.partial_ratio(name, text) >= 85 and len(text) >= len(name)
@@ -136,7 +149,7 @@ def check_compliance(
             for i, row in enumerate(rows)
         )
     missing_nutrients = [k for k, found in nutrients.items() if not found]
-    nutrition_rows = "; ".join(
+    nutrition_rows = "\n".join(
         row
         for row in rows
         if any(re.search(p, row, re.IGNORECASE) for p in _NUTRIENTS.values())
@@ -154,7 +167,8 @@ def check_compliance(
 
     # --- Dates ---
     mfg_pattern = (rf"\b(?:mfd|mfg|manufactured|manufacturing|pkd|packed|packaging|date\s*of\s*(?:mfg|manufacture|packing)){_GAP}{_DATE}")
-    expiry_pattern = rf"\b(?:exp|expiry|expires?|use\s*by){_GAP}{_DATE}"
+    period = r"(?:within\s*)?\d+\s*(?:days?|weeks?|months?|years?)\s*(?:from|of|after)\s*(?:the\s*)?(?:date\s*of\s*)?(?:mfg|mfd|manufactur\w*|packaging|packing|packed)"
+    expiry_pattern = rf"\b(?:exp|expiry|expires?|use\s*by){_GAP}(?:{_DATE}|{period})"
     mfg = has(mfg_pattern)
     expiry = has(expiry_pattern)
 
@@ -201,19 +215,57 @@ def check_compliance(
     warning_pattern = (r"contains\s*(?:an?\s*)?(?:artificial|non[\s-]*caloric)?\s*sweetener|not\s*recommended\s*for|phenylketonur|not\s*for\s*(?:children|infants)")
     warning = has(warning_pattern)
 
+    # Ingredient rows, up to the next heading on the pack
+    next_heading = r"nutrition|allerg|contains|manufactured|marketed|packed|mrp|m\.r\.p|net\s*(?:wt|weight|qty|quantity)|best\s*before|fssai|batch|store|energy|total\s*sugar"
+    ingredients = ""
+    for i, row in enumerate(rows):
+        if re.search(r"\bingredients?\b", row, re.IGNORECASE):
+            block = [re.split(r"\bingredients?\b\s*[:\-]?\s*", row, maxsplit=1, flags=re.IGNORECASE)[1]]
+            for following in rows[i + 1 : i + 8]:
+                if re.search(next_heading, following, re.IGNORECASE):
+                    break
+                block.append(following)
+            ingredients = " ".join(part for part in block if part).strip()
+            break
+
+    # Name: from the barcode, otherwise the largest text on the pack
+    sizes = []
+    for line in ocr_lines:
+        box = line.get("box") or []
+        words = str(line.get("text") or "").strip()
+        if box and words:
+            sizes.append((max(p[1] for p in box) - min(p[1] for p in box), words))
+    printed_name = str((reference or {}).get("product_name") or "") if name_found else ""
+    name_note = "Matched against the barcode's product name; front-of-pack placement not checked."
+    if not printed_name and sizes:
+        typical = sorted(size for size, _ in sizes)[len(sizes) // 2]
+        large = [
+            (size, words) for size, words in sizes
+            if size >= 1.5 * typical and len(re.findall(r"[A-Za-z]", words)) >= 3
+            and not re.search(next_heading + r"|ingredient|net\b", words, re.IGNORECASE)
+        ]
+        if large:
+            tallest = max(size for size, _ in large)
+            printed_name = " ".join(words for size, words in large if size >= 0.6 * tallest)
+            name_note = "Taken from the largest text on the pack. Please check it."
+
+    maker = read(identity, 200)
+    maker = pick(maker, r"^.*?(?<!\d)[1-9]\d{2}\s?\d{3}(?!\d)")
+    symbol_text = {"vegetarian": "Vegetarian (green mark)", "non_vegetarian": "Non-vegetarian (red mark)"}.get(symbol or "", "")
+
     fssai = {
-        "food_name": _item(name_found, note="Matched against the barcode's product name; front-of-pack placement not checked.", value=str((reference or {}).get("product_name") or "") if name_found else ""),
-        "ingredient_list": _item(has_ingredients, note="Descending order cannot be verified from a label.", value=read(r"\bingredients?\b", 150)),
-        "quid_percentage": _item(bool(quid), None, "Required only for key or emphasised ingredients.", value=read(r"\d+(?:\.\d+)?\s*%") if quid else ""),
+        "food_name": _item(bool(printed_name), note=name_note, value=printed_name),
+        "ingredient_list": _item(has_ingredients, note="Descending order cannot be verified from a label.", value=ingredients),
+        "quid_percentage": _item(bool(quid), None, "Required only for key or emphasised ingredients.", value=read(r"(?:[a-z][a-z ]{2,30})?\(?\s*\d+(?:\.\d+)?\s*%\)?") if quid else ""),
         "nutrition_panel": _item(not missing_nutrients, note=f"Missing: {', '.join(missing_nutrients)}" if missing_nutrients else "", value=nutrition_rows),
-        "veg_nonveg_symbol": _item(symbol is not None, note=symbol.replace("_", "-") if symbol else "Symbol not detected in the image.", value=(symbol or "").replace("_", "-")),
+        "veg_nonveg_symbol": _item(symbol is not None, note=symbol.replace("_", "-") if symbol else "Symbol not detected in the image.", value=symbol_text),
         "fssai_logo": _item(has(r"\bfssai\b"), note="Detected from the logo text only.", value=read(r"\bfssai\b")),
-        "fssai_licence_number": _item(licence, note="14 digits near 'FSSAI' or 'Lic'.", value=read(licence_pattern)),
-        "manufacturer_details": _item(has_pin, note="Needs 'Manufactured/Marketed/Packed/Imported by' and a PIN code.", value=read(identity, 120)),
-        "manufacture_date": _item(mfg, note="May be omitted for foods with a shelf life of 7 days or less.", value=read(mfg_pattern)),
-        "expiry_or_use_by_date": _item(expiry, note="'Best before' alone does not count.", value=read(expiry_pattern)),
-        "allergen_contains_statement": _item(contains, bool(any_allergen or detected), "Must name every detected allergen. Sulphite level (10 mg/kg) cannot be measured from a label.", value=read(r"(?<!may )(?<!not )\bcontains\b\s*:?\s*[^.;]{1,100}")),
-        "batch_or_lot_number": _item(batch, value=read(batch_pattern)),
+        "fssai_licence_number": _item(licence, note="14 digits near 'FSSAI' or 'Lic'.", value=pick(read(licence_pattern), r"[12](?:[\s-]?\d){13}$")),
+        "manufacturer_details": _item(has_pin, note="Needs 'Manufactured/Marketed/Packed/Imported by' and a PIN code.", value=re.sub(r"^.*?\b(?:by|for)\b\s*[:\-]?\s*", "", maker, count=1, flags=re.IGNORECASE)),
+        "manufacture_date": _item(mfg, note="May be omitted for foods with a shelf life of 7 days or less.", value=pick(read(mfg_pattern), _DATE)),
+        "expiry_or_use_by_date": _item(expiry, note="'Best before' alone does not count.", value=pick(read(expiry_pattern), rf"(?:{period}|{_DATE})")),
+        "allergen_contains_statement": _item(contains, bool(any_allergen or detected), "Must name every detected allergen. Sulphite level (10 mg/kg) cannot be measured from a label.", value=re.split(rf"\s+(?={next_heading})", read(r"(?<!may )(?<!not )\bcontains\b\s*:?\s*[^.;]{1,100}")[8:], flags=re.IGNORECASE)[0].strip(" :")),
+        "batch_or_lot_number": _item(batch, value=pick(read(batch_pattern), r"[a-z0-9/-]*\d[a-z0-9/-]*$")),
         "country_of_origin": _item(origin, imported, "Required on imported food.", value=read(origin_pattern, 20)),
         "storage_or_usage_instructions": _item(storage, None, "Required where necessary.", value=read(storage_pattern, 60)),
         "additive_and_flavour_declaration": _item(uses_additives and additive_ok, uses_additives, "Needs functional class with INS number/name, and flavour category.", value=read(_ADDITIVE_MENTION, 30)),
@@ -233,15 +285,15 @@ def check_compliance(
     net_pattern = rf"\bnet\s*(?:wt|weight|quantity|qty|content|vol(?:ume)?)\b\.?\s*[:\-]?\s*\d+(?:\.\d+)?\s*(?:{unit}s?|pcs)\b"
 
     legal = {
-        "mrp": _item(has(mrp_pattern), value=read(mrp_pattern)),
+        "mrp": _item(has(mrp_pattern), value=pick(read(mrp_pattern), r"\d+(?:\.\d+)?$")),
         "inclusive_of_all_taxes": _item(has(tax_pattern), value=read(tax_pattern)),
         "unit_sale_price": _item(
             has(usp_pattern),
             note="Needs two decimal places; placement next to the MRP is not checked.",
-            value=read(usp_pattern),
+            value=pick(read(usp_pattern), r"(?:(?:₹|rs\.?)\s*)?\d+\.\d{2}.*$") + pick_unit(usp_pattern, unit),
         ),
-        "month_year_of_manufacture": _item(mfg, value=read(mfg_pattern)),
-        "net_quantity": _item(has(net_pattern), value=read(net_pattern)),
+        "month_year_of_manufacture": _item(mfg, value=pick(read(mfg_pattern), _DATE)),
+        "net_quantity": _item(has(net_pattern), value=pick(read(net_pattern), rf"\d+(?:\.\d+)?\s*(?:{unit}s?|pcs)$")),
         "consumer_care_details": _item(
             care_address
             and has(r"(?<!\d)(?:1800[\s-]?\d{2,4}[\s-]?\d{3,4}|(?:\+91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}|0\d{2,4}[\s-]\d{6,8})(?!\d)")

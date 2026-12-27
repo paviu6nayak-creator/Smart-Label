@@ -1,3 +1,6 @@
+import threading
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -6,8 +9,16 @@ from backend.app import config
 from backend.app.routers.product import router as product_router
 from backend.app.routers.report import router as report_router
 from backend.app.routers.verify import router as verify_router
+from backend.app.services.ocr import warm_up
 
-app = FastAPI(title=config.APP_NAME, version=config.APP_VERSION)
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    threading.Thread(target=warm_up, daemon=True).start()
+    yield
+
+
+app = FastAPI(title=config.APP_NAME, version=config.APP_VERSION, lifespan=lifespan)
 
 # Allow the React development server to call this API.
 app.add_middleware(

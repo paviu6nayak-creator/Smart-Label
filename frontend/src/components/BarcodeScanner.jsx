@@ -7,7 +7,9 @@ const createReader = async () => {
   return new BrowserMultiFormatReader();
 };
 
+import { useT } from "../i18n";
 function BarcodeScanner({ onDetected, onMessage }) {
+  const t = useT();
   const videoRef = useRef(null);
   const [scanning, setScanning] = useState(false);
   const detectedRef = useRef(onDetected);
@@ -74,11 +76,11 @@ function BarcodeScanner({ onDetected, onMessage }) {
       <div className="button-row">
         <button type="button" className="secondary-button" onClick={() => setScanning(!scanning)}>
           {scanning ? <X size={16} /> : <Camera size={16} />}
-          {scanning ? "Stop camera" : "Scan with camera"}
+          {t(scanning ? "Stop camera" : "Scan with camera")}
         </button>
         <label className="secondary-button">
           <ImagePlus size={16} />
-          Scan from photo
+          {t("Scan from photo")}
           <input type="file" accept="image/*" className="visually-hidden" onChange={scanPhoto} />
         </label>
       </div>

@@ -1,4 +1,5 @@
 import { Download } from "lucide-react";
+import { useT } from "../i18n";
 
 const OVERALL = {
   PASS: ["pass", "Passed: the label matches the reference data"],
@@ -7,77 +8,119 @@ const OVERALL = {
   LOW_CONFIDENCE_RETAKE: ["unsure", "Photo too unclear: please retake it"],
 };
 
-// Comparison results that still need saying next to "Detected"
-const PROBLEMS = {
-  MISMATCH: "Does not match the reference",
-  EXPIRED: "Expired",
-};
+// The order in which the parameters are shown
+const PARAMETERS = [
+  ["food_name", "Name of the food (brand and product)"],
+  ["mrp", "Maximum Retail Price (MRP)"],
+  ["unit_sale_price", "Unit Sale Price (USP)"],
+  ["fssai", "FSSAI logo and 14-digit licence number"],
+  ["allergen_contains_statement", "Mandatory allergen statement"],
+  ["manufacture_date", "Date of manufacture / packaging"],
+  ["expiry_or_use_by_date", "Expiry or use by date"],
+  ["batch_or_lot_number", "Lot / batch / code number"],
+  ["veg_nonveg_symbol", "Veg / non-veg symbol"],
+  ["net_quantity", "Net quantity"],
+  ["ingredient_list", "List of ingredients"],
+  ["nutrition_panel", "Nutritional information panel"],
+  ["manufacturer_details", "Manufacturer and commercial identity details"],
+  ["country_of_origin", "Country of origin"],
+  ["quid_percentage", "Quantitative Ingredient Declaration (QUID)"],
+  ["storage_or_usage_instructions", "Storage and usage instructions"],
+  ["consumer_care_details", "Consumer care details"],
+  ["additive_and_flavour_declaration", "Additive and flavour declaration"],
+  ["statutory_warning", "Statutory warning"],
+];
 
-const NAMES = {
-  mrp: "MRP",
-  fssai_logo: "FSSAI logo",
-  fssai_licence_number: "FSSAI licence number",
-  quid_percentage: "Ingredient percentage (QUID)",
-  veg_nonveg_symbol: "Veg / non-veg symbol",
-};
+const allergenNames = (values) =>
+  (values || []).map((item) => item.replace("peanuts_tree_nuts", "peanuts / tree nuts")).join(", ");
 
-const show = (value) => {
-  if (Array.isArray(value)) {
-    return value.map((item) => item.replace("peanuts_tree_nuts", "peanuts / tree nuts")).join(", ");
+// One entry per parameter, built from the compliance checks and the label comparison
+function buildRows(compliance, fields, t) {
+  const checks = { ...compliance.fssai, ...compliance.legal_metrology };
+  const rows = PARAMETERS.map(([key, heading]) => {
+    const check = key === "fssai" ? checks.fssai_licence_number : checks[key];
+    if (!check) return null;
+    const row = { key, heading, detected: check.present, value: check.value, notes: [], problems: [] };
+    if (check.note) row.notes.push(t(check.note));
+    if (!check.present && check.applicable === false) row.notes.push(t("Not required for this product."));
+    if (!check.present && check.applicable === null) row.notes.push(t("Whether this is required depends on the product."));
+    return row;
+  }).filter(Boolean);
+
+  const row = (key) => rows.find((item) => item.key === key) || { notes: [], problems: [] };
+  const compare = (key, field) => {
+    const status = fields[field]?.status;
+    if (status === "MISMATCH") row(key).problems.push(t("Does not match the reference"));
+    if (status === "EXPIRED") row(key).problems.push(t("Expired"));
+  };
+
+  const mrp = row("mrp");
+  if (!mrp.detected && fields.mrp?.ocr_value != null) Object.assign(mrp, { detected: true, value: fields.mrp.ocr_value });
+  if (checks.inclusive_of_all_taxes) {
+    const found = checks.inclusive_of_all_taxes.present ? "Detected" : "Not Detected";
+    mrp.notes.push(`${t("Inclusive of all taxes")}: ${t(found)}`);
   }
-  return String(value ?? "");
-};
 
-const title = (name) => {
-  if (NAMES[name]) return NAMES[name];
-  const text = name.replaceAll("_", " ");
-  return text.charAt(0).toUpperCase() + text.slice(1);
-};
+  const fssai = row("fssai");
+  if (checks.fssai_logo && !checks.fssai_logo.present) {
+    fssai.detected = false;
+    fssai.notes.push(t("FSSAI logo text was not read."));
+  }
 
-function Badge({ detected }) {
-  return <span className={`badge ${detected ? "pass" : "fail"}`}>{detected ? "Detected" : "Not Detected"}</span>;
+  const allergens = allergenNames(fields.allergens?.ocr_value);
+  if (allergens) row("allergen_contains_statement").notes.push(`${t("Allergens found")}: ${allergens}`);
+
+  compare("allergen_contains_statement", "allergens");
+  compare("net_quantity", "net_content");
+  compare("nutrition_panel", "sugar_per_100g");
+  compare("expiry_or_use_by_date", "expiry_date");
+  return rows;
 }
 
-function Declarations({ checks }) {
-  const rows = Object.entries(checks || {});
-  if (!rows.length) return null;
-
+function ParameterBox({ row, t }) {
+  const value = String(row.value ?? "");
   return (
-    <div className="verification-fields">
-      {rows.map(([name, check]) => (
-        <div className="verification-field" key={name}>
-          <h4>{title(name)}</h4>
-          <p>On the package: {check.value || "Nothing read"}</p>
-          <Badge detected={check.present} />
-          {check.note && <small>{check.note}</small>}
-          {!check.present && check.applicable === false && <small>Not required for this product.</small>}
-          {!check.present && check.applicable === null && <small>Whether this is required depends on the product.</small>}
-        </div>
+    <div className="verification-field">
+      <div className="field-head">
+        <h4>{t(row.heading)}</h4>
+        <span className={`badge ${row.detected ? "pass" : "fail"}`}>{t(row.detected ? "Detected" : "Not Detected")}</span>
+      </div>
+      {value && (
+        <p className="field-value">
+          {t(row.detected ? "Value" : "Partly read")} : &#39;{value}&#39;
+        </p>
+      )}
+      {row.problems.map((problem) => (
+        <strong className="field-problem" key={problem}>{problem}</strong>
+      ))}
+      {row.notes.map((note) => (
+        <small key={note}>{note}</small>
       ))}
     </div>
   );
 }
 
 function VerificationResult({ result, onDownload, isDownloading }) {
+  const t = useT();
   const validation = result.validation || {};
   const compliance = result.compliance || {};
   const [tone, summary] = OVERALL[validation.overall_status] || ["unsure", validation.overall_status];
 
   return (
     <div className="verification-result">
-      <h3>Food Label Verification Results</h3>
+      <h3>{t("Food Label Verification Results")}</h3>
 
-      <div className={`verification-status ${tone}`}>{summary}</div>
+      <div className={`verification-status ${tone}`}>{t(summary)}</div>
 
       {result.unreadable_photos?.length > 0 && (
         <div className="allergen-warning">
-          <p>Unclear photos (please retake): {result.unreadable_photos.join(", ")}</p>
+          <p>{t("Unclear photos (please retake)")}: {result.unreadable_photos.join(", ")}</p>
         </div>
       )}
 
       {validation.allergen_alerts?.length > 0 && (
         <div className="allergen-alert">
-          <h4>Critical Allergen Alerts</h4>
+          <h4>{t("Critical Allergen Alerts")}</h4>
           {validation.allergen_alerts.map((alert) => (
             <p key={alert}>{alert}</p>
           ))}
@@ -86,46 +129,35 @@ function VerificationResult({ result, onDownload, isDownloading }) {
 
       {validation.allergen_warnings?.length > 0 && (
         <div className="allergen-warning">
-          <h4>Allergen Warnings</h4>
+          <h4>{t("Allergen Warnings")}</h4>
           {validation.allergen_warnings.map((warning) => (
             <p key={warning}>{warning}</p>
           ))}
         </div>
       )}
 
-      {compliance.assessed === false ? <p>{compliance.note}</p> : <Declarations checks={compliance.fssai} />}
-
-      <div className="verification-fields">
-        {Object.entries(validation.fields || {}).map(([field, details]) => {
-          const value = show(details.ocr_value);
-          return (
-            <div className="verification-field" key={field}>
-              <h4>{title(field)}</h4>
-              <p>On the package: {value || "Nothing read"}</p>
-              <Badge detected={value !== ""} />
-              {PROBLEMS[details.status] && <strong className="field-problem">{PROBLEMS[details.status]}</strong>}
-            </div>
-          );
-        })}
-      </div>
-
-      {compliance.assessed !== false && (
+      {compliance.assessed === false ? (
+        <p>{t(compliance.note)}</p>
+      ) : (
         <>
-          <Declarations checks={compliance.legal_metrology} />
+          <div className="verification-fields">
+            {buildRows(compliance, validation.fields || {}, t).map((row) => (
+              <ParameterBox key={row.key} row={row} t={t} />
+            ))}
+          </div>
           <p className="disclaimer">
-            &quot;Not Detected&quot; means not found in the photos you uploaded. This is a screening aid, not a
-            legal compliance certificate.
+            {t("\"Not Detected\" means not found in the photos you uploaded. This is a screening aid, not a legal compliance certificate.")}
           </p>
         </>
       )}
 
       <button type="button" className="primary-button" onClick={onDownload} disabled={isDownloading}>
         <Download size={16} />
-        {isDownloading ? "Preparing..." : "Download PDF Report"}
+        {t(isDownloading ? "Preparing..." : "Download PDF Report")}
       </button>
 
       <details>
-        <summary>View Complete Extracted Label Data</summary>
+        <summary>{t("View Complete Extracted Label Data")}</summary>
         <pre>{JSON.stringify(result.extracted, null, 2)}</pre>
       </details>
     </div>
