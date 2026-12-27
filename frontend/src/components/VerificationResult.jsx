@@ -84,23 +84,25 @@ function buildRows(compliance, fields, t) {
   return rows;
 }
 
-function ParameterBox({ row, t }) {
+function ParameterRow({ row, t }) {
   const value = String(row.value ?? "");
   return (
-    <div className="verification-field">
-      <div className="field-head">
-        <h4>{t(row.heading)}</h4>
-        <span className={`badge ${row.detected ? "pass" : "fail"}`}>{t(row.detected ? "Detected" : "Not Detected")}</span>
-      </div>
-      {(!row.detected || value) && <p className="field-value">{row.detected ? value : "---"}</p>}
-      {row.problems.map((problem) => (
-        <strong className="field-problem" key={problem}>{problem}</strong>
-      ))}
-      {!NO_NOTES.has(row.key) &&
-        row.notes.map((note) => (
-          <small key={note}>{note}</small>
+    <tr>
+      <th scope="row">{t(row.heading)}</th>
+      <td className="value-cell">
+        <p className="field-value">{row.detected && value ? value : "---"}</p>
+        {row.problems.map((problem) => (
+          <strong className="field-problem" key={problem}>{problem}</strong>
         ))}
-    </div>
+        {!NO_NOTES.has(row.key) &&
+          row.notes.map((note) => (
+            <small key={note}>{note}</small>
+          ))}
+      </td>
+      <td className="status-cell">
+        <span className={`badge ${row.detected ? "pass" : "fail"}`}>{t(row.detected ? "Detected" : "Not Detected")}</span>
+      </td>
+    </tr>
   );
 }
 
@@ -111,7 +113,7 @@ function VerificationResult({ result, onDownload, isDownloading }) {
   const [tone, summary] = OVERALL[validation.overall_status] || ["unsure", validation.overall_status];
 
   return (
-    <div className="verification-result">
+    <div className="verification-result" id="results">
       <h3>{t("Food Label Verification Results")}</h3>
 
       <div className={`verification-status ${tone}`}>{t(summary)}</div>
@@ -144,11 +146,20 @@ function VerificationResult({ result, onDownload, isDownloading }) {
         <p>{t(compliance.note)}</p>
       ) : (
         <>
-          <div className="verification-fields">
-            {buildRows(compliance, validation.fields || {}, t).map((row) => (
-              <ParameterBox key={row.key} row={row} t={t} />
-            ))}
-          </div>
+          <table className="result-table">
+            <thead>
+              <tr>
+                <th scope="col">{t("Parameters")}</th>
+                <th scope="col">{t("Values found")}</th>
+                <th scope="col">{t("Detected or not detected")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {buildRows(compliance, validation.fields || {}, t).map((row) => (
+                <ParameterRow key={row.key} row={row} t={t} />
+              ))}
+            </tbody>
+          </table>
           <p className="disclaimer">
             {t("\"Not Detected\" means not found in the photos you uploaded. This is a screening aid, not a legal compliance certificate.")}
           </p>

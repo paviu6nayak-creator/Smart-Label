@@ -24,7 +24,7 @@ const NAV = [
   ["home", "Dashboard"],
   ["barcode", "Barcode Scanner"],
   ["upload", "Upload Label"],
-  ["features", "Verification"],
+  ["results", "Verification"],
 ];
 
 function App() {
@@ -39,7 +39,11 @@ function App() {
   const [product, setProduct] = useState(null);
   const [isSearching, setIsSearching] = useState(false);
   const [online, setOnline] = useState(null);
-  const [activeLink, setActiveLink] = useState("home");
+  const [hasResult, setHasResult] = useState(false);
+  const [currentLink, setActiveLink] = useState("home");
+  // Verification only exists once a label has been analyzed
+  const links = NAV.filter(([id]) => id !== "results" || hasResult);
+  const activeLink = links.some(([id]) => id === currentLink) ? currentLink : "upload";
   const [pill, setPill] = useState({ width: 0, left: 0 });
   const navRef = useRef(null);
 
@@ -53,12 +57,15 @@ function App() {
     const observer = new ResizeObserver(place);
     navRef.current.querySelectorAll("a").forEach((link) => observer.observe(link));
     return () => observer.disconnect();
-  }, [activeLink]);
+  }, [activeLink, hasResult]);
 
   // Follow the reader down the page
   useEffect(() => {
     const spy = () => {
-      const passed = NAV.filter(([id]) => document.getElementById(id).getBoundingClientRect().top < 200);
+      const passed = NAV.filter(([id]) => {
+        const target = document.getElementById(id);
+        return target && target.getBoundingClientRect().top < 200;
+      });
       setActiveLink(passed.length ? passed[passed.length - 1][0] : "home");
     };
     window.addEventListener("scroll", spy, { passive: true });
@@ -136,7 +143,7 @@ function App() {
 
         <nav className="navigation" ref={navRef}>
           <span className="nav-pill" style={{ width: pill.width, transform: `translate(${pill.left}px, ${pill.top || 0}px)` }} />
-          {NAV.map(([id, label]) => (
+          {links.map(([id, label]) => (
             <a
               key={id}
               href={`#${id}`}
@@ -288,12 +295,12 @@ function App() {
             </div>
           </div>
 
-          <LabelUpload barcode={barcode} onMessage={setMessage} />
+          <LabelUpload barcode={barcode} onMessage={setMessage} onResult={setHasResult} />
         </section>
 
         {/* FEATURES */}
 
-        <section className="section" id="features">
+        <section className="section">
 
           <div className="section-heading">
             <div>

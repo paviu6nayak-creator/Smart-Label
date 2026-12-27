@@ -6,7 +6,7 @@ import VerificationResult from "./VerificationResult";
 const MAX_PHOTOS = 8;
 
 import { LanguageContext, textFor, useT } from "../i18n";
-function LabelUpload({ barcode, onMessage }) {
+function LabelUpload({ barcode, onMessage, onResult }) {
   const t = useT();
   const language = useContext(LanguageContext);
   const [photos, setPhotos] = useState([]);
@@ -15,6 +15,10 @@ function LabelUpload({ barcode, onMessage }) {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
   const photosRef = useRef(photos);
+
+  useEffect(() => {
+    onResult(Boolean(result));
+  }, [result, onResult]);
 
   useEffect(() => {
     photosRef.current = photos;
