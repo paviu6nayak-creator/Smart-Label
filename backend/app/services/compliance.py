@@ -15,7 +15,7 @@ import numpy as np
 from rapidfuzz import fuzz
 
 from backend.app.services.allergen_engine import map_text_to_fssai
-from backend.app.services.extractor import group_ocr_into_rows
+from backend.app.services.extractor import extract_ingredient_list, group_ocr_into_rows
 
 _MONTH = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*"
 _DATE = (
@@ -46,6 +46,32 @@ _SWEETENER_OR_MSG = (
     r"aspartame|sucralose|acesulfame|saccharin|neotame|steviol|monosodium\s*glutamate"
     r"|\bins\s*[\(\[]?\s*(?:621|950|951|954|955|960|961)\b"
 )
+
+
+def _is_garbled_name(text: str) -> bool:
+    """Reject random alphanumeric OCR noise like '30SNLHOWS80W1SW' or vowel-less gibberish."""
+    s = (text or "").strip()
+    if not s:
+        return True
+    tokens = re.findall(r"[A-Za-z0-9]+", s)
+    if not tokens:
+        return True
+    # Any long token mixing digits and letters (e.g. 30SNLHOWS80W1SW) is likely OCR noise
+    for tok in tokens:
+        if len(tok) >= 8 and re.search(r"[A-Za-z]", tok) and re.search(r"\d", tok):
+            return True
+    letters = re.findall(r"[A-Za-z]", s)
+    if len(letters) < 3:
+        return True
+    digits = re.findall(r"\d", s)
+    if len(digits) / max(len(letters) + len(digits), 1) > 0.35:
+        return True
+    # Must contain at least one real word (>=3 letters with a vowel)
+    has_real_word = any(
+        len(t) >= 3 and re.search(r"[aeiouyAEIOUY]", t)
+        for t in re.findall(r"[A-Za-z]+", s)
+    )
+    return not has_real_word
 
 
 def _item(present: bool, applicable: bool | None = True, note: str = "", value: str = "") -> dict[str, Any]:
@@ -170,14 +196,14 @@ def check_compliance(
     name = str((reference or {}).get("product_name") or "").strip().lower()
     name_found = len(name) >= 4 and fuzz.partial_ratio(name, text) >= 85 and len(text) >= len(name)
 
-    has_ingredients = has(r"\bingredients?\b")
-    quid = has_ingredients and re.search(r"\d+(?:\.\d+)?\s*%", text.split("ingredient", 1)[1][:600]) is not None
+    has_ingredients, ingredients = extract_ingredient_list(ocr_lines)
+    quid = has_ingredients and re.search(r"\d+(?:\.\d+)?\s*%", ingredients[:600]) is not None
 
     nutrients: dict[str, bool] = {}
     for key, pattern in _NUTRIENTS.items():
         nutrients[key] = any(
             re.search(pattern, row, re.IGNORECASE)
-            and not re.search(r"\bingredients?\b", row, re.IGNORECASE)
+            and not re.search(r"\b(?:i?ngred[iea]{1,2}nts?|hgvdents?)\b", row, re.IGNORECASE)
             and re.search(r"\d", row + " " + (rows[i + 1] if i + 1 < len(rows) else ""))
             for i, row in enumerate(rows)
         )
@@ -186,7 +212,7 @@ def check_compliance(
         row
         for row in rows
         if any(re.search(p, row, re.IGNORECASE) for p in _NUTRIENTS.values())
-        and not re.search(r"\bingredients?\b", row, re.IGNORECASE)
+        and not re.search(r"\b(?:i?ngred[iea]{1,2}nts?|hgvdents?)\b", row, re.IGNORECASE)
     )
 
     # --- Symbol, licence, identity ---
@@ -250,6 +276,7 @@ def check_compliance(
 
     next_heading = r"nutrition|allerg|contains|manufactured|marketed|packed|mrp|m\.r\.p|net\s*(?:wt|weight|qty|quantity)|best\s*before|fssai|batch|store|energy|total\s*sugar"
 
+<<<<<<< Updated upstream
     # Every ingredient row, up to the next heading on the pack. The words that are also
     # common inside an ingredient list ("contains", "packed", "energy") only count at the start of a row.
     ingredients_end = (
@@ -270,6 +297,8 @@ def check_compliance(
             ingredients = " ".join(part for part in block if part).strip()
             break
 
+=======
+>>>>>>> Stashed changes
     # Name: from the barcode, otherwise the largest text on the pack
     sizes = []
     for line in ocr_lines:
@@ -284,12 +313,15 @@ def check_compliance(
         large = [
             (size, words) for size, words in sizes
             if size >= 1.5 * typical and len(re.findall(r"[A-Za-z]", words)) >= 3
+            and not _is_garbled_name(words)
             and not re.search(next_heading + r"|ingredient|net\b", words, re.IGNORECASE)
         ]
         if large:
             tallest = max(size for size, _ in large)
-            printed_name = " ".join(words for size, words in large if size >= 0.6 * tallest)
-            name_note = "Taken from the largest text on the pack. Please check it."
+            candidate_name = " ".join(words for size, words in large if size >= 0.6 * tallest)
+            if not _is_garbled_name(candidate_name):
+                printed_name = candidate_name
+                name_note = "Taken from the largest text on the pack. Please check it."
 
     maker = read(identity, 200)
     maker = pick(maker, r"^.*?(?<!\d)[1-9]\d{2}\s?\d{3}(?!\d)")

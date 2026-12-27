@@ -181,3 +181,79 @@ def test_barcode_lookup_normalization(monkeypatch):
 
     row = validator.lookup_packsense(" 890-001-7562619 ")
     assert row == expected
+
+
+def test_ingredient_heading_typos_and_fuzzy_nutrition_stop():
+    from backend.app.services.compliance import check_compliance
+
+    ocr_lines = [
+        {"text": "NGREDIENTS: CARBONATED WATER, SUGAR, ACIDITY", "box": [], "confidence": 0.90},
+        {"text": "REGULATORS (330, 331), PRESERVATIVE (211).", "box": [], "confidence": 0.88},
+        {"text": "HUTRITION INFORMATION (APPROXIMATE VALUES)", "box": [], "confidence": 0.92},
+        {"text": "Energy 40 kcal", "box": [], "confidence": 0.95},
+    ]
+    ext = extract_fields(ocr_lines)
+    assert ext["has_ingredients_section"] is True
+    assert "CARBONATED WATER, SUGAR, ACIDITY REGULATORS (330, 331), PRESERVATIVE (211)." == ext["ingredients_text"]
+
+    comp = check_compliance(ocr_lines, ext)
+    assert comp["fssai"]["ingredient_list"]["present"] is True
+    assert "HUTRITION" not in comp["fssai"]["ingredient_list"]["value"]
+
+
+def test_recipe_sentence_not_mistaken_for_ingredients_heading():
+    ocr_lines = [
+        {"text": "Method: Cut chicken into 8-10 pcs.", "box": [], "confidence": 0.92},
+        {"text": "Mix the remaining ingredients except Corn Starch.", "box": [], "confidence": 0.90},
+        {"text": "STORE IN A COOL DRY PLACE.", "box": [], "confidence": 0.93},
+    ]
+    ext = extract_fields(ocr_lines)
+    assert ext["has_ingredients_section"] is False
+    assert ext["ingredients_text"] == ""
+
+
+def test_multi_photo_ingredient_extraction():
+    from backend.app.services.compliance import combine_panels, check_compliance
+
+    photo1 = [
+        {"text": "NUTRITION INFORMATION PER 100g", "box": [[10, 10], [200, 10], [200, 30], [10, 30]], "confidence": 0.95},
+        {"text": "Total Sugars 12 g", "box": [[10, 40], [150, 40], [150, 60], [10, 60]], "confidence": 0.94},
+    ]
+    photo2 = [
+        {"text": "INGREDIENTS: Refined Wheat Flour (60%),", "box": [[10, 10], [250, 10], [250, 30], [10, 30]], "confidence": 0.93},
+        {"text": "Sugar, Edible Vegetable Oil, Milk Solids.", "box": [[10, 40], [250, 40], [250, 60], [10, 60]], "confidence": 0.92},
+        {"text": "Net Wt: 100 g", "box": [[10, 80], [120, 80], [120, 100], [10, 100]], "confidence": 0.95},
+    ]
+    combined = combine_panels([photo1, photo2])
+    ext = extract_fields(combined)
+    comp = check_compliance(combined, ext)
+    assert ext["has_ingredients_section"] is True
+    assert ext["ingredients_text"] == "Refined Wheat Flour (60%), Sugar, Edible Vegetable Oil, Milk Solids."
+    assert comp["fssai"]["ingredient_list"]["present"] is True
+    assert comp["fssai"]["quid_percentage"]["present"] is True
+    assert ext["legal_metrology"]["net_content"] == "100 g"
+
+
+def test_garbled_food_name_rejected_as_not_detected():
+    from backend.app.services.compliance import check_compliance
+
+    ocr_lines = [
+        {"text": "30SNLHOWS80W1SW", "box": [[10, 10], [300, 10], [300, 80], [10, 80]], "confidence": 0.90},
+        {"text": "Net Wt: 100 g", "box": [[10, 100], [120, 100], [120, 120], [10, 120]], "confidence": 0.92},
+        {"text": "MRP Rs. 20.00", "box": [[10, 130], [120, 130], [120, 150], [10, 150]], "confidence": 0.91},
+        {"text": "Ingredients: Wheat flour, sugar.", "box": [[10, 160], [220, 160], [220, 180], [10, 180]], "confidence": 0.93},
+    ]
+    ext = extract_fields(ocr_lines)
+    comp = check_compliance(ocr_lines, ext)
+    assert comp["fssai"]["food_name"]["present"] is False
+    assert comp["fssai"]["food_name"]["value"] == ""
+
+
+def test_screenshot_friendly_quality_gate_allows_clean_crop():
+    clean_crop = [
+        {"text": "MRP Rs. 25.00", "box": [], "confidence": 0.92},
+        {"text": "Net Wt: 50 g", "box": [], "confidence": 0.90},
+    ]
+    # 4 readable tokens at >=0.75 confidence should NOT be rejected as retake
+    res = extract_fields(clean_crop)
+    assert res["ocr_quality"] == "ok"

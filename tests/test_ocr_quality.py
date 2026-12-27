@@ -41,3 +41,25 @@ def test_enhancement_preserves_image_shape_and_type():
 
     assert enhanced.shape == image.shape
     assert enhanced.dtype == image.dtype
+
+
+def test_small_image_upscaling_lanczos4_and_sharpness(tmp_path):
+    import cv2
+    from backend.app.services.ocr import _load_and_resize_image, compute_sharpness
+
+    small_path = tmp_path / "small_screenshot.png"
+    img = np.full((300, 400, 3), 240, dtype=np.uint8)
+    cv2.putText(img, "SUGAR 10g", (20, 150), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (20, 20, 20), 2)
+    cv2.imwrite(str(small_path), img)
+
+    upscaled = _load_and_resize_image(str(small_path))
+    # 400x300 (< 600px) -> 3x upscaled to 1200x900
+    assert upscaled.shape[:2] == (900, 1200)
+    assert compute_sharpness(upscaled) > 0.0
+
+    med_path = tmp_path / "medium_screenshot.png"
+    med = np.full((800, 1000, 3), 240, dtype=np.uint8)
+    cv2.imwrite(str(med_path), med)
+    upscaled_med = _load_and_resize_image(str(med_path))
+    # 1000x800 (< 1400px) -> 2x upscaled to 2000x1600
+    assert upscaled_med.shape[:2] == (1600, 2000)

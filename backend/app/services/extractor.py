@@ -1028,6 +1028,69 @@ def _extract_nutrition(
     return nutrition, diagnostics
 
 
+_ING_HEADING_COLON_RE = re.compile(
+    r"(?:^|[\s|;:])(?:i?ngred[iea]{1,2}nts?|ingr[aei]d[iea]?nts?|incredients?|hgvdents?)\s*[:\-]\s*(.*)$",
+    re.IGNORECASE,
+)
+_ING_HEADING_START_RE = re.compile(
+    r"^\W*(?:i?ngred[iea]{1,2}nts?|ingr[aei]d[iea]?nts?|incredients?)\b\s*[:\-]?\s*(.*)$",
+    re.IGNORECASE,
+)
+_ING_END_RE = re.compile(
+    r"^\W*(?:nutrition|allerg|contains\s*:|contains\s+(?:wheat|gluten|milk|soy|nuts?|peanut|egg|fish|sulphite)"
+    r"|may\s+contain|manufactured|mfd|mfg|marketed|packed\s+(?:by|on)|net\b|best\s*before|use\s*by|exp\b|expiry"
+    r"|batch|lot\s*no|store\b|storage|energy|total\s*sugar|country\s*of|customer|consumer|proprietary\s*food)"
+    r"|\bm\.?r\.?p\b|\bfssai\b",
+    re.IGNORECASE,
+)
+_NUTRITION_LINE_NOISE_RE = re.compile(
+    r"^\W*(?:energy|protein|carbohydrate|total\s*sugars?|added\s*sugars?|total\s*fat|saturated\s*fat|trans\s*fat|cholesterol|sodium)\b",
+    re.IGNORECASE,
+)
+
+
+def _is_fuzzy_nutrition_heading(row: str) -> bool:
+    """Detect OCR-corrupted nutrition headers like 'HUTRITION INFORMATION' or 'WUTRITIGKAL INFORMATION'."""
+    tokens = re.findall(r"[A-Za-z]{5,}", row.lower())
+    for idx, tok in enumerate(tokens):
+        if fuzz.ratio(tok, "nutrition") >= 74 or fuzz.ratio(tok, "nutritional") >= 72:
+            return True
+        if tok in {"information", "facts"} and idx > 0 and fuzz.ratio(tokens[idx - 1], "nutrition") >= 65:
+            return True
+    return False
+
+
+def extract_ingredient_list(ocr_lines: list[dict[str, Any]]) -> tuple[bool, str]:
+    """Extract full ingredient list across rows/photos, handling OCR heading typos and stopping cleanly."""
+    rows_text = group_ocr_into_rows(ocr_lines)
+    for i, row in enumerate(rows_text):
+        m = _ING_HEADING_COLON_RE.search(row) or _ING_HEADING_START_RE.search(row)
+        if not m:
+            continue
+        # Reject recipe sentences like "Mix the remaining ingredients except..." when there is no colon/dash
+        if not re.search(r"[:\-]", row[: m.start(1) if m.lastindex else len(row)]):
+            prefix = row[: m.start()].strip()
+            if prefix and len(prefix.split()) >= 2:
+                continue
+
+        first_part = (m.group(1) or "").strip()
+        block: list[str] = []
+        if first_part and not _is_fuzzy_nutrition_heading(first_part):
+            block.append(first_part)
+
+        for following in rows_text[i + 1 : i + 35]:
+            if _ING_END_RE.search(following) or _is_fuzzy_nutrition_heading(following):
+                break
+            if _NUTRITION_LINE_NOISE_RE.search(following):
+                continue
+            block.append(following.strip())
+
+        joined = re.sub(r"\s+", " ", " ".join(p for p in block if p)).strip()
+        return True, joined
+
+    return False, ""
+
+
 def extract_fields(
     ocr_lines: list[dict[str, Any]],
 ) -> dict[str, Any]:
@@ -1055,14 +1118,24 @@ def extract_fields(
         ocr_lines
     )
 
-    ocr_quality = (
-        "low_confidence_retake"
-        if (
-            mean_confidence < LOW_CONFIDENCE_THRESHOLD
-            or token_count < MIN_READABLE_TOKENS
-        )
-        else "ok"
+    alpha_words = sum(
+        1
+        for item in ocr_lines
+        for tok in re.findall(r"[A-Za-z]{3,}", str(item.get("text") or ""))
+        if re.search(r"[aeiouyAEIOUY]", tok)
     )
+    alpha_ratio = alpha_words / max(token_count, 1)
+
+    # Screenshot-friendly gate: allow clean small crops (>=3 tokens at >=0.75 conf) or
+    # dense readable screenshots (>=8 tokens, >=70% real words, >=0.48 conf)
+    if token_count < 3 or mean_confidence < 0.48:
+        ocr_quality = "low_confidence_retake"
+    elif mean_confidence < LOW_CONFIDENCE_THRESHOLD and not (token_count >= 8 and alpha_ratio >= 0.70):
+        ocr_quality = "low_confidence_retake"
+    elif token_count < MIN_READABLE_TOKENS and mean_confidence < 0.75:
+        ocr_quality = "low_confidence_retake"
+    else:
+        ocr_quality = "ok"
 
     rows_text = group_ocr_into_rows(
         ocr_lines
@@ -1091,13 +1164,8 @@ def extract_fields(
         rows_text
     )
 
-    has_ingredients = any(
-        re.search(
-            r"\bingredients?\b",
-            row,
-            flags=re.IGNORECASE,
-        )
-        for row in rows_text
+    has_ingredients, ingredients_text = extract_ingredient_list(
+        ocr_lines
     )
 
     # Detect expiry values that contain only a month and year.
@@ -1135,6 +1203,8 @@ def extract_fields(
         "barcode": barcode,
 
         "has_ingredients_section": has_ingredients,
+
+        "ingredients_text": ingredients_text,
 
         "legal_metrology": {
             "mrp": mrp,

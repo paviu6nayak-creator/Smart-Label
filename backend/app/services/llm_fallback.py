@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import re
@@ -127,11 +128,29 @@ def _build_prompt(ocr_lines: list[dict[str, Any]], missing_fields: list[str]) ->
     )
 
 
+def _encode_upscaled_image_b64(image_path: str | None) -> str | None:
+    """Upscale and encode image as JPEG base64 for vision fallback if readable."""
+    if not image_path or not Path(image_path).is_file():
+        return None
+    try:
+        import cv2
+        from backend.app.services.ocr import _load_and_resize_image
+
+        img = _load_and_resize_image(image_path)
+        ok, buf = cv2.imencode(".jpg", img, [int(cv2.IMWRITE_JPEG_QUALITY), 90])
+        if not ok:
+            return None
+        return base64.b64encode(buf.tobytes()).decode("ascii")
+    except Exception:
+        return None
+
+
 def _call_single_provider(
     provider: str,
     prompt: str,
     api_key: str | None = None,
     max_retries: int = 3,
+    image_b64: str | None = None,
 ) -> dict[str, Any]:
     """Call Gemini or Groq once (with 429 retry) and return raw result dict."""
     key = api_key if api_key is not None else (
@@ -145,11 +164,14 @@ def _call_single_provider(
         try:
             if provider == "gemini":
                 url = GEMINI_ENDPOINT.format(model=config.GEMINI_MODEL)
+                parts: list[dict[str, Any]] = [{"text": prompt}]
+                if image_b64:
+                    parts.append({"inline_data": {"mime_type": "image/jpeg", "data": image_b64}})
                 resp = requests.post(
                     url,
                     params={"key": key},
                     json={
-                        "contents": [{"parts": [{"text": prompt}]}],
+                        "contents": [{"parts": parts}],
                         "generationConfig": {"responseMimeType": "application/json", "temperature": 0.0},
                     },
                     timeout=LLM_TIMEOUT_SEC,
@@ -250,7 +272,13 @@ def call_llm_fallback(
             pass
 
     prompt = _build_prompt(ocr_lines, missing_fields)
-    res = _call_single_provider(active_provider, prompt, api_key=api_key)
+    image_b64 = _encode_upscaled_image_b64(image_path) if (image_path and active_provider == "gemini") else None
+    if image_b64:
+        prompt = (
+            "Transcribe ONLY clearly visible text from the attached food label image. "
+            "Return '' for anything illegible or not visible; never guess.\n\n" + prompt
+        )
+    res = _call_single_provider(active_provider, prompt, api_key=api_key, image_b64=image_b64)
     provider_used = active_provider
 
     # Automatic fallback if primary provider fails and fallback_provider is specified

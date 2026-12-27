@@ -207,7 +207,7 @@ def extract_fssai_allergens(
     ingredient_text = " ".join(
         line
         for line in positive_lines
-        if re.search(r"\bingredients?\b", line, re.IGNORECASE)
+        if re.search(r"\b(?:i?ngred[iea]{1,2}nts?|hgvdents?)\b", line, re.IGNORECASE)
     )
 
     ingredient_categories = map_text_to_fssai(ingredient_text)

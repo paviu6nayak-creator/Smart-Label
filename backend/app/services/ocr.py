@@ -12,6 +12,8 @@ import numpy as np
 logger = logging.getLogger(__name__)
 
 MAX_IMAGE_SIDE = 1280
+UPSCALE_MIN_SIDE = 1400
+MAX_UPSCALED_SIDE = 2400
 OCR_RETRY_CONFIDENCE = 0.70
 OCR_RETRY_MIN_READABLE_LINES = 5
 
@@ -64,21 +66,47 @@ def _get_ocr_engine() -> Any:
     return _OCR_ENGINE
 
 
+def compute_sharpness(img: np.ndarray) -> float:
+    """Evaluate Laplacian variance sharpness on an image (used after upscaling)."""
+    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY) if img.ndim == 3 else img
+    return float(cv2.Laplacian(gray, cv2.CV_64F).var())
+
+
+def _upscale_and_sharpen_small_image(img: np.ndarray) -> np.ndarray:
+    """Upscale low-res images/screenshots (<1400px) 2x-3x with Lanczos4, light denoise, and unsharp mask."""
+    h, w = img.shape[:2]
+    longest = max(h, w)
+    if longest >= UPSCALE_MIN_SIDE:
+        return img
+
+    factor = 3.0 if longest < 600 else 2.0
+    if longest * factor > MAX_UPSCALED_SIDE:
+        factor = MAX_UPSCALED_SIDE / float(longest)
+    new_w = max(1, int(round(w * factor)))
+    new_h = max(1, int(round(h * factor)))
+
+    upscaled = cv2.resize(img, (new_w, new_h), interpolation=cv2.INTER_LANCZOS4)
+    # Light edge-preserving denoise for JPEG/screenshot compression artifacts
+    denoised = cv2.bilateralFilter(upscaled, d=5, sigmaColor=25, sigmaSpace=25)
+    # Gentle unsharp masking to crisp up small UI/label text
+    blurred = cv2.GaussianBlur(denoised, (0, 0), 1.0)
+    return cv2.addWeighted(denoised, 1.30, blurred, -0.30, 0)
+
+
 def _load_and_resize_image(image_path: str, max_side: int = MAX_IMAGE_SIDE) -> np.ndarray:
-    """Read image and resize it without discarding useful small-label detail."""
+    """Read image, downscale oversized camera photos, or upscale low-res screenshots."""
     img = cv2.imread(image_path)
     if img is None:
         raise ImageReadError(f"Could not read image: {image_path}")
     h, w = img.shape[:2]
     longest = max(h, w)
-    if longest > max_side:
+    if longest > MAX_UPSCALED_SIDE:
         scale = max_side / float(longest)
         new_w = max(1, int(round(w * scale)))
         new_h = max(1, int(round(h * scale)))
         img = cv2.resize(img, (new_w, new_h), interpolation=cv2.INTER_AREA)
-    elif longest < 900:
-        # Small phone crops often contain text that is too small for the OCR detector.
-        img = cv2.resize(img, None, fx=2.0, fy=2.0, interpolation=cv2.INTER_CUBIC)
+    elif longest < UPSCALE_MIN_SIDE:
+        img = _upscale_and_sharpen_small_image(img)
     return img
 
 
