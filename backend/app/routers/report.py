@@ -23,5 +23,5 @@ def download_verification_report(
     return Response(
         content=pdf,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="smart-label-report-{timestamp}.pdf"'},
+        headers={"Content-Disposition": f'attachment; filename="smart-product-verification-report-{timestamp}.pdf"'},
     )

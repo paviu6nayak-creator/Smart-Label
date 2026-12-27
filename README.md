@@ -1,4 +1,4 @@
-# Smart Label
+# Smart Product Verification System
 
 AI-powered food product label verification system built with free and open-source tools. Smart Label scans product barcodes, looks up product metadata, reads label images with OCR, extracts structured fields, and validates nutrition/claim consistency.
 

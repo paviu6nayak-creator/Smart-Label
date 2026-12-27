@@ -76,8 +76,8 @@ def build_verification_pdf(verification: dict[str, Any]) -> bytes:
         leftMargin=18 * mm,
         topMargin=16 * mm,
         bottomMargin=16 * mm,
-        title="Smart Label Verification Report",
-        author="Smart Label",
+        title="Smart Product Verification System Report",
+        author="Smart Product Verification System",
     )
     styles = getSampleStyleSheet()
     title = ParagraphStyle(
@@ -104,7 +104,7 @@ def build_verification_pdf(verification: dict[str, Any]) -> bytes:
     generated_at = datetime.now(UTC).strftime("%d %b %Y, %H:%M UTC")
 
     story: list[Any] = [
-        Paragraph("Smart Label Verification Report", title),
+        Paragraph("Smart Product Verification System Report", title),
         Paragraph(f"Generated {generated_at}", subtitle),
         Paragraph("Scan Summary", heading),
         _section_table(

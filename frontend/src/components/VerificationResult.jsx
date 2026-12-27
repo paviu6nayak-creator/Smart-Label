@@ -7,17 +7,10 @@ const OVERALL = {
   LOW_CONFIDENCE_RETAKE: ["unsure", "Photo too unclear: please retake it"],
 };
 
-const STATUS = {
-  MATCH: "Matches the reference",
-  MISMATCH: "Does not match",
-  MISSING_ON_LABEL: "Not found in your photos",
-  MISSING_IN_DB: "No reference to compare with",
-  NOT_ON_THIS_IMAGE: "Not in these photos",
-  READ_FROM_LABEL: "Read from label",
-  NOT_FOUND: "Not found in your photos",
+// Comparison results that still need saying next to "Detected"
+const PROBLEMS = {
+  MISMATCH: "Does not match the reference",
   EXPIRED: "Expired",
-  NOT_EXPIRED: "Not expired",
-  LOW_CONFIDENCE_RETAKE: "Retake the photo",
 };
 
 const NAMES = {
@@ -28,11 +21,11 @@ const NAMES = {
   veg_nonveg_symbol: "Veg / non-veg symbol",
 };
 
-const show = (value, fallback) => {
+const show = (value) => {
   if (Array.isArray(value)) {
-    return value.map((item) => item.replace("peanuts_tree_nuts", "peanuts / tree nuts")).join(", ") || fallback;
+    return value.map((item) => item.replace("peanuts_tree_nuts", "peanuts / tree nuts")).join(", ");
   }
-  return value ?? fallback;
+  return String(value ?? "");
 };
 
 const title = (name) => {
@@ -41,38 +34,27 @@ const title = (name) => {
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
 
-function checkState(check) {
-  if (check.present) return ["pass", "Found"];
-  if (check.applicable === false) return ["unsure", "Not required"];
-  if (check.applicable === null) return ["unsure", "Depends on product"];
-  return ["fail", "Not found"];
+function Badge({ detected }) {
+  return <span className={`badge ${detected ? "pass" : "fail"}`}>{detected ? "Detected" : "Not Detected"}</span>;
 }
 
-function Declarations({ heading, checks }) {
+function Declarations({ checks }) {
   const rows = Object.entries(checks || {});
   if (!rows.length) return null;
-  const found = rows.filter(([, check]) => check.present).length;
 
   return (
-    <details className="declarations" open>
-      <summary>
-        {heading} ({found} of {rows.length} found)
-      </summary>
-      <ul>
-        {rows.map(([name, check]) => {
-          const [tone, label] = checkState(check);
-          return (
-            <li key={name}>
-              <div>
-                <strong>{title(name)}</strong>
-                {check.note && <small>{check.note}</small>}
-              </div>
-              <span className={`badge ${tone}`}>{label}</span>
-            </li>
-          );
-        })}
-      </ul>
-    </details>
+    <div className="verification-fields">
+      {rows.map(([name, check]) => (
+        <div className="verification-field" key={name}>
+          <h4>{title(name)}</h4>
+          <p>On the package: {check.value || "Nothing read"}</p>
+          <Badge detected={check.present} />
+          {check.note && <small>{check.note}</small>}
+          {!check.present && check.applicable === false && <small>Not required for this product.</small>}
+          {!check.present && check.applicable === null && <small>Whether this is required depends on the product.</small>}
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -111,27 +93,27 @@ function VerificationResult({ result, onDownload, isDownloading }) {
         </div>
       )}
 
-      <h4 className="result-heading">Field Comparison</h4>
+      {compliance.assessed === false ? <p>{compliance.note}</p> : <Declarations checks={compliance.fssai} />}
+
       <div className="verification-fields">
-        {Object.entries(validation.fields || {}).map(([field, details]) => (
-          <div className="verification-field" key={field}>
-            <h4>{title(field)}</h4>
-            <strong>{STATUS[details.status] || details.status}</strong>
-            <p>Label Value: {show(details.ocr_value, "Not detected")}</p>
-            <p>Reference Value: {show(details.db_value, "Not available")}</p>
-          </div>
-        ))}
+        {Object.entries(validation.fields || {}).map(([field, details]) => {
+          const value = show(details.ocr_value);
+          return (
+            <div className="verification-field" key={field}>
+              <h4>{title(field)}</h4>
+              <p>On the package: {value || "Nothing read"}</p>
+              <Badge detected={value !== ""} />
+              {PROBLEMS[details.status] && <strong className="field-problem">{PROBLEMS[details.status]}</strong>}
+            </div>
+          );
+        })}
       </div>
 
-      <h4 className="result-heading">Label Declarations</h4>
-      {compliance.assessed === false ? (
-        <p>{compliance.note}</p>
-      ) : (
+      {compliance.assessed !== false && (
         <>
-          <Declarations heading="FSSAI (2020)" checks={compliance.fssai} />
-          <Declarations heading="Legal Metrology (2011)" checks={compliance.legal_metrology} />
+          <Declarations checks={compliance.legal_metrology} />
           <p className="disclaimer">
-            &quot;Not found&quot; means not found in the photos you uploaded. This is a screening aid, not a
+            &quot;Not Detected&quot; means not found in the photos you uploaded. This is a screening aid, not a
             legal compliance certificate.
           </p>
         </>

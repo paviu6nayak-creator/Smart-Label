@@ -37,7 +37,7 @@ def test_report_endpoint_returns_downloadable_pdf():
 
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("application/pdf")
-    assert "attachment; filename=\"smart-label-report-" in response.headers["content-disposition"]
+    assert "attachment; filename=\"smart-product-verification-report-" in response.headers["content-disposition"]
     assert response.content.startswith(b"%PDF")
 
 

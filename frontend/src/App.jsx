@@ -11,7 +11,8 @@ import {
   Sparkles,
   ImagePlus,
   X,
-  Menu
+  Menu,
+  Languages
 } from "lucide-react";
 
 import { api, errorMessage } from "./api";
@@ -97,7 +98,7 @@ function App() {
           </div>
 
           <div>
-            <h2>Smart Label</h2>
+            <h2>Smart Product Verification System</h2>
             <span>AI FOOD INTELLIGENCE</span>
           </div>
         </div>
@@ -125,16 +126,16 @@ function App() {
           <div className="help-card">
             <ShieldCheck size={25} />
 
-            <h4>Eat Smart. Stay Safe.</h4>
+            <h4>Stay Safe.</h4>
 
             <p>
-              Make informed food choices with
+              Make informed choices with
               AI-powered label intelligence.
             </p>
           </div>
 
           <p className="sidebar-footer">
-            SMART LABEL © 2026
+            SMART PRODUCT VERIFICATION SYSTEM © 2026
           </p>
         </div>
 
@@ -250,6 +251,17 @@ function App() {
             </div>
           </div>
 
+          <div className="stat-card">
+            <div className="stat-icon green">
+              <Languages size={23} />
+            </div>
+
+            <div>
+              <h3>Multilingual</h3>
+              <p>Works Across Languages</p>
+            </div>
+          </div>
+
         </section>
 
         {/* BARCODE SECTION */}
@@ -258,9 +270,8 @@ function App() {
 
           <div className="section-heading">
             <div>
-              <span className="section-label">STEP 01</span>
-              <h2>Identify Your Product</h2>
-              <p>Enter the product barcode to get started.</p>
+              <h2>Barcode</h2>
+              <p>Enter the product barcode</p>
             </div>
 
             <div className="heading-icon">
@@ -326,7 +337,6 @@ function App() {
 
           <div className="section-heading">
             <div>
-              <span className="section-label">STEP 02</span>
               <h2>Analyze Food Label</h2>
               <p>Upload a product label for intelligent analysis.</p>
             </div>
@@ -345,7 +355,6 @@ function App() {
 
           <div className="section-heading">
             <div>
-              <span className="section-label">STEP 03</span>
               <h2>Smart Verification</h2>
               <p>Understand your food with intelligent analysis.</p>
             </div>
@@ -397,7 +406,7 @@ function App() {
         )}
 
         <footer className="footer">
-          <p>© 2026 Smart Label. AI-Powered Food Intelligence.</p>
+          <p>© 2026 Smart Product Verification System. AI-Powered Food Intelligence.</p>
           <span>Eat Smart. Live Healthy.</span>
         </footer>
 

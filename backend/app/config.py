@@ -8,7 +8,7 @@ DATASETS_DIR = BASE_DIR / "datasets"
 REPORTS_DIR = BASE_DIR / "reports"
 LLM_CACHE_DIR = DATA_DIR / "llm_cache"
 
-APP_NAME = "Smart Label API"
+APP_NAME = "Smart Product Verification System API"
 APP_VERSION = "0.1.0"
 
 

@@ -70,7 +70,7 @@ function LabelUpload({ barcode, onMessage }) {
       const url = URL.createObjectURL(response.data);
       const link = document.createElement("a");
       link.href = url;
-      link.download = "smart-label-report.pdf";
+      link.download = "smart-product-verification-report.pdf";
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (error) {
