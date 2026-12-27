@@ -39,6 +39,7 @@ def test_report_endpoint_returns_downloadable_pdf():
     assert response.headers["content-type"].startswith("application/pdf")
     assert "attachment; filename=\"smart-label-report-" in response.headers["content-disposition"]
     assert response.content.startswith(b"%PDF")
+<<<<<<< HEAD
 
 
 def test_verify_report_endpoint_turns_a_photo_into_a_pdf(monkeypatch):
@@ -52,3 +53,5 @@ def test_verify_report_endpoint_turns_a_photo_into_a_pdf(monkeypatch):
     assert response.status_code == 200
     assert response.content.startswith(b"%PDF")
     assert "attachment" in response.headers["content-disposition"]
+=======
+>>>>>>> tejas-smart-label

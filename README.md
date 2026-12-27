@@ -30,6 +30,7 @@ AI-powered food product label verification system built with free and open-sourc
    Invoke-RestMethod http://127.0.0.1:8000/health
    ```
 
+<<<<<<< HEAD
 ## Download a PDF Report
 
 Start the server, open <http://127.0.0.1:8000/docs>, expand `POST /verify/report.pdf`, click **Try it out**, add one or more photos of the same product (up to 8), click **Execute**, then **Download file**.
@@ -77,6 +78,8 @@ python src/eval/eval_compliance.py --data data/my_photos --labels tuning.csv
 
 Fix rules using `tuning.csv` only, and measure with `holdout.csv`.
 
+=======
+>>>>>>> tejas-smart-label
 ## LLM Auto-Router Configuration
 
 - **Offline / CI default**: `LLM_PROVIDER=none`

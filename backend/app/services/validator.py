@@ -7,6 +7,10 @@ import re
 from pathlib import Path
 from typing import Any
 
+<<<<<<< HEAD
+=======
+
+>>>>>>> tejas-smart-label
 import pandas as pd
 
 from backend.app.config import DATA_DIR
@@ -83,7 +87,11 @@ def build_reference_from_barcode(barcode: str | None) -> dict[str, Any]:
             ps_sugar = float(ps["sugars"])
         except (TypeError, ValueError):
             ps_sugar = None
+<<<<<<< HEAD
     ref["sugar_per_100g"] = off_sugar if off_sugar is not None else ps_sugar
+=======
+    ref["sugar_per_100g"] = ps_sugar if ps_sugar is not None else off_sugar
+>>>>>>> tejas-smart-label
 
     # Net content
     off_qty = off.get("quantity", "") if off.get("status") == "found" else ""
@@ -91,7 +99,11 @@ def build_reference_from_barcode(barcode: str | None) -> dict[str, Any]:
     if ps and pd.notna(ps.get("quantity_amount")):
         unit = "" if pd.isna(ps.get("quantity_unit")) else str(ps.get("quantity_unit")).strip()
         ps_qty = f"{ps['quantity_amount']} {unit}".strip()
+<<<<<<< HEAD
     ref["net_content"] = off_qty or ps_qty
+=======
+    ref["net_content"] = ps_qty or off_qty
+>>>>>>> tejas-smart-label
 
     # Allergens (normalized strictly to the 8 FSSAI categories)
     allergens_set: list[str] = []
@@ -104,9 +116,15 @@ def build_reference_from_barcode(barcode: str | None) -> dict[str, Any]:
             if cat not in allergens_set:
                 allergens_set.append(cat)
     ref["allergens"] = allergens_set
+<<<<<<< HEAD
     ref["product_name"] = (off.get("product_name") if off.get("status") == "found" else "") or (
         "" if not ps or pd.isna(ps.get("product_name")) else str(ps.get("product_name"))
     )
+=======
+    ref["product_name"] = (
+    "" if not ps or pd.isna(ps.get("product_name")) else str(ps.get("product_name"))
+) or (off.get("product_name") if off.get("status") == "found" else "")
+>>>>>>> tejas-smart-label
     return ref
 
 
@@ -125,8 +143,19 @@ def _norm_qty(q: str) -> tuple[float, str] | None:
     return val, unit
 
 
+<<<<<<< HEAD
 def validate_extracted(extracted: dict[str, Any], reference: dict[str, Any]) -> dict[str, Any]:
     """Compare OCR-extracted fields against reference data and flag discrepancies & allergen alerts."""
+=======
+
+def validate_extracted(
+    extracted: dict[str, Any],
+    reference: dict[str, Any],
+) -> dict[str, Any]:
+
+    """Compare extracted label data against available reference data."""
+
+>>>>>>> tejas-smart-label
     if extracted.get("ocr_quality") == "low_confidence_retake":
         return {
             "overall_status": "LOW_CONFIDENCE_RETAKE",
@@ -134,8 +163,23 @@ def validate_extracted(extracted: dict[str, Any], reference: dict[str, Any]) -> 
             "allergen_alerts": [],
             "allergen_warnings": [],
             "fields": {
+<<<<<<< HEAD
                 k: {"status": "LOW_CONFIDENCE_RETAKE", "ocr_value": None, "db_value": reference.get(k)}
                 for k in ("sugar_per_100g", "net_content", "allergens", "mrp", "expiry_date")
+=======
+                key: {
+                    "status": "LOW_CONFIDENCE_RETAKE",
+                    "ocr_value": None,
+                    "db_value": reference.get(key),
+                }
+                for key in (
+                    "sugar_per_100g",
+                    "net_content",
+                    "allergens",
+                    "mrp",
+                    "expiry_date",
+                )
+>>>>>>> tejas-smart-label
             },
         }
 
@@ -145,6 +189,7 @@ def validate_extracted(extracted: dict[str, Any], reference: dict[str, Any]) -> 
 
     fields_report: dict[str, dict[str, Any]] = {}
 
+<<<<<<< HEAD
     # 1. Sugar per 100g
     ocr_sugar = nut.get("sugars_g")
     db_sugar = reference.get("sugar_per_100g")
@@ -159,15 +204,67 @@ def validate_extracted(extracted: dict[str, Any], reference: dict[str, Any]) -> 
         sugar_status = "MISSING_ON_LABEL"
     elif db_sugar is None:
         sugar_status = "MISSING_IN_DB"
+=======
+    # Check whether the image contains a complete product label.
+    ocr_rows = extracted.get("ocr_rows", [])
+    label_text = " ".join(str(row) for row in ocr_rows).lower()
+
+    has_ingredients_section = (
+        "ingredients" in label_text
+        or "ingredient" in label_text
+    )
+
+    has_legal_information = any(
+        word in label_text
+        for word in (
+            "mrp",
+            "m.r.p",
+            "best before",
+            "expiry",
+            "use by",
+            "manufactured",
+            "mfg",
+            "net weight",
+            "net quantity",
+            "net content",
+        )
+    )
+
+    # 1. Sugar per 100g
+    ocr_sugar = nut.get("sugars_g")
+    db_sugar = reference.get("sugar_per_100g")
+
+    try:
+        db_sugar = float(db_sugar) if db_sugar not in (None, "") else None
+    except (TypeError, ValueError):
+        db_sugar = None
+
+    if ocr_sugar is None and db_sugar is None:
+        sugar_status = "NOT_AVAILABLE"
+    elif ocr_sugar is None:
+        sugar_status = "MISSING_ON_LABEL"
+    elif db_sugar is None:
+        sugar_status = "REFERENCE_UNAVAILABLE"
+>>>>>>> tejas-smart-label
     elif abs(float(ocr_sugar) - db_sugar) <= SUGAR_TOLERANCE_G:
         sugar_status = "MATCH"
     else:
         sugar_status = "MISMATCH"
+<<<<<<< HEAD
     fields_report["sugar_per_100g"] = {"status": sugar_status, "ocr_value": ocr_sugar, "db_value": db_sugar}
+=======
+
+    fields_report["sugar_per_100g"] = {
+        "status": sugar_status,
+        "ocr_value": ocr_sugar,
+        "db_value": db_sugar,
+    }
+>>>>>>> tejas-smart-label
 
     # 2. Net content
     ocr_net = lm.get("net_content") or ""
     db_net = reference.get("net_content") or ""
+<<<<<<< HEAD
     if not ocr_net and not db_net:
         net_status = "MISSING_IN_DB"
     elif not ocr_net:
@@ -176,19 +273,51 @@ def validate_extracted(extracted: dict[str, Any], reference: dict[str, Any]) -> 
         net_status = "MISSING_IN_DB"
     else:
         n1, n2 = _norm_qty(ocr_net), _norm_qty(db_net)
+=======
+
+    if not ocr_net and not db_net:
+        net_status = "NOT_AVAILABLE"
+    elif not ocr_net:
+        net_status = (
+            "NOT_ON_THIS_IMAGE"
+            if not has_legal_information
+            else "MISSING_ON_LABEL"
+        )
+    elif not db_net:
+        net_status = "REFERENCE_UNAVAILABLE"
+    else:
+        n1, n2 = _norm_qty(ocr_net), _norm_qty(db_net)
+
+>>>>>>> tejas-smart-label
         if n1 and n2 and n1[1] == n2[1] and abs(n1[0] - n2[0]) <= 1.0:
             net_status = "MATCH"
         else:
             net_status = "MISMATCH"
+<<<<<<< HEAD
     fields_report["net_content"] = {"status": net_status, "ocr_value": ocr_net or None, "db_value": db_net or None}
 
     # 3. Allergens + CRITICAL ALLERGEN ALERT
     ocr_declared = set(alg.get("declared_allergens") or [])
     ocr_inferred = set(alg.get("inferred_from_ingredients") or [])
+=======
+
+    fields_report["net_content"] = {
+        "status": net_status,
+        "ocr_value": ocr_net or None,
+        "db_value": db_net or None,
+    }
+
+    # 3. Allergens
+    ocr_declared = set(alg.get("declared_allergens") or [])
+    ocr_inferred = set(alg.get("inferred_from_ingredients") or [])
+    ocr_traces = set(alg.get("trace_allergens") or [])
+
+>>>>>>> tejas-smart-label
     ocr_all = ocr_declared | ocr_inferred
     db_allergens = set(reference.get("allergens") or [])
 
     allergen_alerts: list[str] = []
+<<<<<<< HEAD
     ocr_traces = set(alg.get("trace_allergens") or [])
     allergen_warnings: list[str] = []
     trace_only = sorted((db_allergens & ocr_traces) - ocr_all)
@@ -220,16 +349,69 @@ def validate_extracted(extracted: dict[str, Any], reference: dict[str, Any]) -> 
         alg_status = "MISSING_ON_LABEL"
     elif not db_allergens:
         alg_status = "MISSING_IN_DB"
+=======
+    allergen_warnings: list[str] = []
+
+    trace_only = sorted((db_allergens & ocr_traces) - ocr_all)
+
+    if trace_only:
+        allergen_warnings.append(
+            f"Reference DB lists {trace_only}, but the label mentions them only as may contain."
+        )
+
+    # Only raise comparison alerts when the image contains ingredients
+    # or an allergen declaration section.
+    if has_ingredients_section:
+        missing_from_ocr = sorted(db_allergens - ocr_all - ocr_traces)
+
+        if missing_from_ocr:
+            allergen_alerts.append(
+                f"CRITICAL ALLERGEN ALERT: Reference DB lists "
+                f"{missing_from_ocr} not found on the label."
+            )
+
+        missing_declaration = sorted(ocr_inferred - ocr_declared)
+
+        if missing_declaration:
+            allergen_alerts.append(
+                f"CRITICAL ALLERGEN ALERT: Ingredients indicate "
+                f"{missing_declaration} missing from Contains declaration."
+            )
+
+        extra_in_ocr = sorted(ocr_declared - db_allergens) if db_allergens else []
+
+        if extra_in_ocr:
+            allergen_alerts.append(
+                f"CRITICAL ALLERGEN ALERT: OCR declares "
+                f"{extra_in_ocr} missing from Reference DB."
+            )
+
+    if not has_ingredients_section:
+        alg_status = "NOT_ON_THIS_IMAGE"
+    elif trace_only:
+        alg_status = "MISMATCH"
+    elif not ocr_all and not db_allergens:
+        alg_status = "NOT_AVAILABLE"
+    elif not ocr_all and db_allergens:
+        alg_status = "MISSING_ON_LABEL"
+    elif not db_allergens:
+        alg_status = "REFERENCE_UNAVAILABLE"
+>>>>>>> tejas-smart-label
     elif ocr_all == db_allergens:
         alg_status = "MATCH"
     else:
         alg_status = "MISMATCH"
+<<<<<<< HEAD
+=======
+
+>>>>>>> tejas-smart-label
     fields_report["allergens"] = {
         "status": alg_status,
         "ocr_value": sorted(ocr_all),
         "db_value": sorted(db_allergens),
     }
 
+<<<<<<< HEAD
     # 4. MRP & 5. Expiry date
     for fname, ocr_val in (("mrp", lm.get("mrp")), ("expiry_date", lm.get("expiry_date") or None)):
         db_val = reference.get(fname) or None
@@ -250,6 +432,50 @@ def validate_extracted(extracted: dict[str, Any], reference: dict[str, Any]) -> 
         overall = "FAIL_OR_ALERT"
     elif "MATCH" in statuses:
         overall = "PASS"
+=======
+    # 4. MRP and 5. Expiry date
+    for fname, ocr_val in (
+        ("mrp", lm.get("mrp")),
+        ("expiry_date", lm.get("expiry_date") or None),
+    ):
+
+        db_val = reference.get(fname) or None
+
+        if ocr_val is None and db_val is None:
+            status = "NOT_AVAILABLE"
+
+        elif ocr_val is None:
+            status = (
+                "NOT_ON_THIS_IMAGE"
+                if not has_legal_information
+                else "MISSING_ON_LABEL"
+            )
+
+        elif db_val is None:
+            status = "REFERENCE_UNAVAILABLE"
+
+        elif str(ocr_val).strip() == str(db_val).strip():
+            status = "MATCH"
+
+        else:
+            status = "MISMATCH"
+
+        fields_report[fname] = {
+            "status": status,
+            "ocr_value": ocr_val,
+            "db_value": db_val,
+        }
+
+    # Overall verification status
+    statuses = [item["status"] for item in fields_report.values()]
+
+    if allergen_alerts or "MISMATCH" in statuses:
+        overall = "FAIL_OR_ALERT"
+
+    elif "MATCH" in statuses:
+        overall = "PASS"
+
+>>>>>>> tejas-smart-label
     else:
         overall = "INCOMPLETE"
 
@@ -260,3 +486,7 @@ def validate_extracted(extracted: dict[str, Any], reference: dict[str, Any]) -> 
         "allergen_warnings": allergen_warnings,
         "fields": fields_report,
     }
+<<<<<<< HEAD
+=======
+
+>>>>>>> tejas-smart-label
