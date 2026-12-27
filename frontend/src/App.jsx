@@ -1,6 +1,4 @@
-
-import { useState } from "react";
-import axios from "axios";
+import { useEffect, useState } from "react";
 import {
   ScanBarcode,
   Upload,
@@ -10,129 +8,80 @@ import {
   FileCheck,
   Activity,
   ArrowRight,
-  CheckCircle,
   Sparkles,
   ImagePlus,
   X,
   Menu
 } from "lucide-react";
 
+import { api, errorMessage } from "./api";
+import BarcodeScanner from "./components/BarcodeScanner";
+import LabelUpload from "./components/LabelUpload";
+import ProductResult from "./components/ProductResult";
 import "./App.css";
+
+const NAV = [
+  ["#home", "Dashboard", Activity],
+  ["#barcode", "Barcode Scanner", ScanBarcode],
+  ["#upload", "Upload Label", Upload],
+  ["#features", "Verification", FileCheck],
+];
 
 function App() {
   const [barcode, setBarcode] = useState("");
-  const [selectedFile, setSelectedFile] = useState(null);
-  const [preview, setPreview] = useState("");
   const [message, setMessage] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
-
   const [product, setProduct] = useState(null);
   const [isSearching, setIsSearching] = useState(false);
+  const [online, setOnline] = useState(null);
+  const [activeLink, setActiveLink] = useState("#home");
 
-  const [verificationResult, setVerificationResult] = useState(null);
-  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  useEffect(() => {
+    const check = () =>
+      api
+        .get("/health", { timeout: 5000 })
+        .then(() => setOnline(true))
+        .catch(() => setOnline(false));
+    check();
+    const timer = setInterval(check, 15000);
+    return () => clearInterval(timer);
+  }, []);
 
-  const handleFileChange = (event) => {
-    const file = event.target.files[0];
+  const searchProduct = async (code) => {
+    const cleanBarcode = code.trim();
 
-    if (file) {
-      if (!file.type.startsWith("image/")) {
-        setMessage("Please select a valid image.");
-        return;
+    if (!cleanBarcode) {
+      setMessage("Please enter a product barcode.");
+      return;
+    }
+
+    setIsSearching(true);
+    setProduct(null);
+    setMessage("");
+
+    try {
+      const { data } = await api.get(`/product/${encodeURIComponent(cleanBarcode)}`);
+
+      if (data.status === "found") {
+        setProduct(data);
+      } else {
+        setMessage(data.error || "Product not found. Please check the barcode.");
       }
-
-      setSelectedFile(file);
-      setPreview(URL.createObjectURL(file));
-      setMessage("");
+    } catch (error) {
+      setMessage(await errorMessage(error, "Unable to search for this barcode."));
+    } finally {
+      setIsSearching(false);
     }
   };
 
-const handleBarcodeSubmit = async (event) => {
-  event.preventDefault();
+  const handleBarcodeSubmit = (event) => {
+    event.preventDefault();
+    searchProduct(barcode);
+  };
 
-  const cleanBarcode = barcode.trim();
-
-  if (!cleanBarcode) {
-    setMessage("Please enter a product barcode.");
-    return;
-  }
-
-  setIsSearching(true);
-  setProduct(null);
-  setMessage("");
-
-  try {
-    const response = await axios.get(
-      `http://127.0.0.1:8000/product/${encodeURIComponent(cleanBarcode)}`
-    );
-
-    const data = response.data;
-
-    if (data.status === "found") {
-      setProduct(data);
-      setMessage("");
-    } else {
-      setMessage(
-        data.error || "Product not found. Please check the barcode."
-      );
-    }
-  } catch (error) {
-    console.error("Barcode search error:", error);
-
-    setMessage(
-      "Unable to connect to the backend. Please check whether the Python server is running."
-    );
-  } finally {
-    setIsSearching(false);
-  }
-};
-
-  const handleUpload = async () => {
-  if (!selectedFile) {
-    setMessage("Please upload a food label image first.");
-    return;
-  }
-
-  setIsAnalyzing(true);
-  setVerificationResult(null);
-  setMessage("");
-
-  try {
-    const formData = new FormData();
-
-    formData.append("file", selectedFile);
-
-    if (barcode.trim()) {
-      formData.append("barcode", barcode.trim());
-    }
-
-    const response = await axios.post(
-      "http://127.0.0.1:8000/verify",
-      formData
-    );
-
-    setVerificationResult(response.data);
-    setMessage("Food label analysis completed successfully!");
-
-  } catch (error) {
-    console.error("Label verification error:", error);
-
-    setMessage(
-      error.response?.data?.detail ||
-      "Unable to analyze the food label. Please try again."
-    );
-
-  } finally {
-    setIsAnalyzing(false);
-  }
-};
-
-  const removeImage = () => {
-    if (preview) URL.revokeObjectURL(preview);
-
-    setPreview("");
-    setSelectedFile(null);
-    setMessage("");
+  const handleScanned = (code) => {
+    setBarcode(code);
+    searchProduct(code);
   };
 
   return (
@@ -156,25 +105,20 @@ const handleBarcodeSubmit = async (event) => {
         <div className="nav-heading">MENU</div>
 
         <nav className="navigation">
-          <a href="#home" className="nav-item active">
-            <Activity size={19} />
-            Dashboard
-          </a>
-
-          <a href="#barcode" className="nav-item">
-            <ScanBarcode size={19} />
-            Barcode Scanner
-          </a>
-
-          <a href="#upload" className="nav-item">
-            <Upload size={19} />
-            Upload Label
-          </a>
-
-          <a href="#features" className="nav-item">
-            <FileCheck size={19} />
-            Verification
-          </a>
+          {NAV.map(([href, label, Icon]) => (
+            <a
+              key={href}
+              href={href}
+              className={`nav-item ${activeLink === href ? "active" : ""}`}
+              onClick={() => {
+                setActiveLink(href);
+                setMenuOpen(false);
+              }}
+            >
+              <Icon size={19} />
+              {label}
+            </a>
+          ))}
         </nav>
 
         <div className="sidebar-bottom">
@@ -206,6 +150,7 @@ const handleBarcodeSubmit = async (event) => {
 
           <button
             className="menu-button"
+            aria-label="Open menu"
             onClick={() => setMenuOpen(!menuOpen)}
           >
             <Menu size={23} />
@@ -215,9 +160,9 @@ const handleBarcodeSubmit = async (event) => {
             Workspace <span>/</span> Dashboard
           </div>
 
-          <div className="topbar-right">
+          <div className={`topbar-right ${online === false ? "offline" : ""}`} role="status">
             <span className="status-dot"></span>
-            <span>System Ready</span>
+            <span>{online === null ? "Checking..." : online ? "System Ready" : "Server Offline"}</span>
           </div>
 
         </header>
@@ -348,6 +293,8 @@ const handleBarcodeSubmit = async (event) => {
                   <input
                     type="text"
                     placeholder="Enter barcode number..."
+                    aria-label="Barcode number"
+                    inputMode="numeric"
                     value={barcode}
                     onChange={(e) => setBarcode(e.target.value)}
                   />
@@ -363,50 +310,13 @@ const handleBarcodeSubmit = async (event) => {
 </button>
 
               </form>
+
+              <BarcodeScanner onDetected={handleScanned} onMessage={setMessage} />
             </div>
 
           </div>
-                  {/* PRODUCT RESULT */}
 
-          
-{product && (
-  <div className="product-result">
-
-    <h3>{product.product_name || "Product Found"}</h3>
-
-    <p>Brand: {product.brands || "Not available"}</p>
-
-    <p>
-      Quantity: {product.quantity ||
-        `${product.quantity_amount ?? ""} ${product.quantity_unit ?? ""}`.trim() ||
-        "Not available"}
-    </p>
-
-    <p>Barcode: {product.code || product.barcode || "Not available"}</p>
-
-    <p>Database Source: {product.source || "Not available"}</p>
-
-    <h4>Ingredients</h4>
-    <p>{product.ingredients_text || product.ingredients || "Not available"}</p>
-
-    <h4>Allergens</h4>
-    <p>
-      {Array.isArray(product.allergens)
-        ? product.allergens.join(", ") || "Not listed"
-        : product.allergens_tags || product.allergens || "Not listed"}
-    </p>
-
-    <h4>Nutrition per 100 g</h4>
-
-    <p>Energy: {product.nutrition_per_100g?.energy_kcal ?? product.energy_kcal ?? "—"} kcal</p>
-    <p>Sugar: {product.nutrition_per_100g?.sugars_g ?? product.sugars ?? "—"} g</p>
-    <p>Carbohydrates: {product.nutrition_per_100g?.carbohydrates_g ?? product.carbohydrates ?? "—"} g</p>
-    <p>Fat: {product.nutrition_per_100g?.fat_g ?? product.fat ?? "—"} g</p>
-    <p>Protein: {product.nutrition_per_100g?.protein_g ?? product.proteins ?? "—"} g</p>
-    <p>Sodium: {product.nutrition_per_100g?.sodium_g ?? product.sodium ?? "—"} g</p>
-
-  </div>
-)}
+          {product && <ProductResult product={product} />}
 
         </section>
 
@@ -426,164 +336,7 @@ const handleBarcodeSubmit = async (event) => {
             </div>
           </div>
 
-          <div className="upload-card">
-
-            <input
-              type="file"
-              accept="image/*"
-              id="label-upload"
-              hidden
-              onChange={handleFileChange}
-            />
-
-            {!preview ? (
-
-              <label
-                htmlFor="label-upload"
-                className="upload-area"
-              >
-
-                <div className="upload-icon">
-                  <Upload size={32} />
-                </div>
-
-                <h3>Upload Your Food Label</h3>
-
-                <p>
-                  Drag your image here or
-                  <span> browse files</span>
-                </p>
-
-                <small>PNG, JPG or JPEG supported</small>
-
-              </label>
-
-            ) : (
-
-              <div className="preview-area">
-
-                <img src={preview} alt="Food label preview" />
-
-                <div className="preview-info">
-                  <CheckCircle size={20} />
-                  <span>{selectedFile.name}</span>
-                </div>
-
-                <button
-                  className="remove-button"
-                  onClick={removeImage}
-                >
-                  <X size={18} />
-                  Remove image
-                </button>
-
-              </div>
-
-            )}
-
-            <button
-  className="primary-button upload-button"
-  onClick={handleUpload}
-  disabled={isAnalyzing}
->
-  {isAnalyzing ? "Analyzing..." : "Analyze Label"}
-  <Sparkles size={17} />
-</button>
-
-          </div>
-          {/* VERIFICATION RESULTS */}
-
-          {verificationResult && (
-            <div className="verification-result">
-
-              <h3>Food Label Verification Results</h3>
-
-              <div className="verification-status">
-                Status: {verificationResult.validation?.overall_status}
-              </div>
-
-              <p>
-                OCR Lines Detected: {verificationResult.ocr_line_count}
-              </p>
-
-              <p>
-                Processing Route: {verificationResult.route || "Not available"}
-              </p>
-
-              <h4>Field Comparison</h4>
-
-              <div className="verification-fields">
-
-                {Object.entries(
-                  verificationResult.validation?.fields || {}
-                ).map(([field, details]) => (
-
-                  <div className="verification-field" key={field}>
-
-                    <h4>{field.replaceAll("_", " ")}</h4>
-
-                    <strong>Status: {details.status}</strong>
-
-                    <p>
-                      Label Value: {
-                        Array.isArray(details.ocr_value)
-                          ? details.ocr_value.join(", ")
-                          : details.ocr_value ?? "Not detected"
-                      }
-                    </p>
-
-                    <p>
-                      Reference Value: {
-                        Array.isArray(details.db_value)
-                          ? details.db_value.join(", ")
-                          : details.db_value ?? "Not available"
-                      }
-                    </p>
-
-                  </div>
-
-                ))}
-
-              </div>
-
-              {verificationResult.validation?.allergen_alerts?.length > 0 && (
-                <div className="allergen-alert">
-                  <h4>Critical Allergen Alerts</h4>
-
-                  {verificationResult.validation.allergen_alerts.map(
-                    (alert, index) => (
-                      <p key={index}>{alert}</p>
-                    )
-                  )}
-                </div>
-              )}
-
-              {verificationResult.validation?.allergen_warnings?.length > 0 && (
-                <div className="allergen-warning">
-                  <h4>Allergen Warnings</h4>
-
-                  {verificationResult.validation.allergen_warnings.map(
-                    (warning, index) => (
-                      <p key={index}>{warning}</p>
-                    )
-                  )}
-                </div>
-              )}
-
-              <details>
-                <summary>View Complete Extracted Label Data</summary>
-
-                <pre>
-                  {JSON.stringify(
-                    verificationResult.extracted,
-                    null,
-                    2
-                  )}
-                </pre>
-              </details>
-
-            </div>
-          )}
+          <LabelUpload barcode={barcode} onMessage={setMessage} />
         </section>
 
         {/* FEATURES */}
@@ -634,10 +387,10 @@ const handleBarcodeSubmit = async (event) => {
         {/* MESSAGE */}
 
         {message && (
-          <div className="message-box">
+          <div className="message-box" role="alert">
             <span>{message}</span>
 
-            <button onClick={() => setMessage("")}>
+            <button aria-label="Dismiss message" onClick={() => setMessage("")}>
               <X size={17} />
             </button>
           </div>

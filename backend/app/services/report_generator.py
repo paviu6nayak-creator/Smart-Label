@@ -51,7 +51,6 @@ def _section_table(
     return table
 
 
-<<<<<<< HEAD
 def _check_row(name: str, check: dict[str, Any]) -> tuple[str, str]:
     """Format one compliance check as a True/False table row."""
     result = "True" if check.get("present") else "False"
@@ -63,8 +62,6 @@ def _check_row(name: str, check: dict[str, Any]) -> tuple[str, str]:
     return name.replace("_", " ").capitalize(), f"{result} - {note}" if note else result
 
 
-=======
->>>>>>> tejas-smart-label
 def build_verification_pdf(verification: dict[str, Any]) -> bytes:
     """Return a PDF that summarizes one `/verify` response.
 
@@ -113,16 +110,11 @@ def build_verification_pdf(verification: dict[str, Any]) -> bytes:
         _section_table(
             [
                 ("Verification status", validation.get("overall_status", "Not available")),
-<<<<<<< HEAD
                 ("Product", (verification.get("reference") or {}).get("product_name")),
                 ("Barcode", verification.get("barcode")),
                 ("Extraction route", verification.get("route")),
                 ("Photos uploaded", verification.get("photo_count")),
                 ("Unclear photos (retake)", ", ".join(map(str, verification.get("unreadable_photos") or [])) or "None"),
-=======
-                ("Barcode", verification.get("barcode")),
-                ("Extraction route", verification.get("route")),
->>>>>>> tejas-smart-label
                 ("OCR lines detected", verification.get("ocr_line_count")),
                 ("OCR confidence", extracted.get("mean_confidence")),
             ], body, label,
@@ -134,21 +126,12 @@ def build_verification_pdf(verification: dict[str, Any]) -> bytes:
                 ("Net content", legal.get("net_content")),
                 ("Manufacturing date", legal.get("mfg_date")),
                 ("Expiry date", legal.get("expiry_date")),
-<<<<<<< HEAD
                 ("Energy (kcal)", nutrition.get("energy_kcal")),
                 ("Sugars (g)", nutrition.get("sugars_g")),
                 ("Carbohydrates (g)", nutrition.get("carbohydrates_g")),
                 ("Fat (g)", nutrition.get("fat_g")),
                 ("Protein (g)", nutrition.get("protein_g")),
                 ("Sodium (mg)", nutrition.get("sodium_mg")),
-=======
-                ("Energy", nutrition.get("energy_kcal")),
-                ("Sugars", nutrition.get("sugars_g")),
-                ("Carbohydrates", nutrition.get("carbohydrates_g")),
-                ("Fat", nutrition.get("fat_g")),
-                ("Protein", nutrition.get("protein_g")),
-                ("Sodium", nutrition.get("sodium_mg")),
->>>>>>> tejas-smart-label
                 ("Declared allergens", allergens.get("declared_allergens")),
                 ("May contain / trace allergens", allergens.get("trace_allergens")),
                 ("Ingredient-inferred allergens", allergens.get("inferred_from_ingredients")),
@@ -171,7 +154,6 @@ def build_verification_pdf(verification: dict[str, Any]) -> bytes:
         if comparison_rows:
             story.extend([Paragraph("Verification Results", heading), _section_table(comparison_rows, body, label)])
 
-<<<<<<< HEAD
     compliance = verification.get("compliance") or {}
     if compliance:
         if not compliance.get("assessed", True):
@@ -191,8 +173,6 @@ def build_verification_pdf(verification: dict[str, Any]) -> bytes:
                     [Paragraph(section_title, heading), _section_table([_check_row(n, c) for n, c in checks.items()], body, label)]
                 )
 
-=======
->>>>>>> tejas-smart-label
     alerts = validation.get("allergen_alerts") or []
     if alerts:
         story.extend(

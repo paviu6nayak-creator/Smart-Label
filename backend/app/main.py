@@ -1,31 +1,22 @@
 from fastapi import FastAPI
-<<<<<<< HEAD
-=======
 from fastapi.middleware.cors import CORSMiddleware
->>>>>>> tejas-smart-label
+from fastapi.staticfiles import StaticFiles
 
-from backend.app.config import APP_NAME, APP_VERSION
+from backend.app import config
 from backend.app.routers.product import router as product_router
 from backend.app.routers.report import router as report_router
 from backend.app.routers.verify import router as verify_router
 
-app = FastAPI(title=APP_NAME, version=APP_VERSION)
-<<<<<<< HEAD
-=======
+app = FastAPI(title=config.APP_NAME, version=config.APP_VERSION)
 
-# Allow React frontend to communicate with Python backend
+# Allow the React development server to call this API.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-    ],
-    allow_credentials=True,
-    allow_methods=["*"],
+    allow_origins=config.CORS_ORIGINS,
+    allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
 
->>>>>>> tejas-smart-label
 app.include_router(product_router)
 app.include_router(report_router)
 app.include_router(verify_router)
@@ -33,9 +24,11 @@ app.include_router(verify_router)
 
 @app.get("/health")
 def health_check() -> dict[str, str]:
-<<<<<<< HEAD
     """Return service health status."""
     return {"status": "ok"}
-=======
-    return {"status": "ok"}
->>>>>>> tejas-smart-label
+
+
+# After "npm run build", the website is served from the same address as the API.
+# This is mounted last so that it never hides an API route.
+if config.FRONTEND_DIST.is_dir():
+    app.mount("/", StaticFiles(directory=config.FRONTEND_DIST, html=True), name="website")

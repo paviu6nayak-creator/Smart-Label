@@ -32,6 +32,14 @@ FIELDS = ("mrp", "expiry_date", "mfg_date", "net_content", "sugar_per_100g", "al
 ROUTER_FIELDS = ("mrp", "expiry_date", "net_content", "sugar_per_100g")
 
 
+def require_answer_key() -> None:
+    if not ANSWER_KEY_CSV.is_file():
+        raise SystemExit(
+            f"Missing {ANSWER_KEY_CSV}. It holds the hand-checked correct values for each split image "
+            "(columns: image_path, mrp, expiry_date, mfg_date, net_content, sugar_per_100g, allergens)."
+        )
+
+
 def cache_path_for(image_path: str) -> Path:
     digest = hashlib.md5(image_path.encode("utf-8")).hexdigest()[:12]
     stem = Path(image_path).stem
@@ -180,6 +188,7 @@ def evaluate_split(split_name: str, provider: str) -> str:
 
 
 def main() -> None:
+    require_answer_key()
     parser = argparse.ArgumentParser(description="Run Smart Label evaluation on tuning or test split.")
     parser.add_argument("--split", choices=["tuning", "test"], default="tuning")
     parser.add_argument("--provider", choices=["none", "groq", "gemini"], default=config.LLM_PROVIDER or "none")

@@ -4,36 +4,71 @@ AI-powered food product label verification system built with free and open-sourc
 
 ## Project Structure
 
-- `backend/app/`: FastAPI application (`main.py`, `config.py`, `routers/`, `services/`, `models/`)
-- `src/`: Data preparation and experiment scripts
-- `data/`: Filtered/processed datasets
-- `datasets/`: Raw downloaded datasets
+- `backend/app/`: FastAPI application (`main.py`, `config.py`, `routers/`, `services/`)
+- `frontend/`: React website
+- `src/`: Data preparation and evaluation scripts
+- `data/`: PackSense product data, splits and synthetic test labels
 - `reports/`: Experiment and verification outputs
 - `tests/`: Automated tests
 
-## Setup & Run
+## Open the website
 
-1. Activate the virtual environment:
-   ```powershell
-   .\.venv\Scripts\Activate.ps1
-   ```
-2. Install dependencies:
-   ```powershell
-   pip install -r requirements.txt
-   ```
-3. Start the API server:
-   ```powershell
-   uvicorn backend.app.main:app --reload
-   ```
-4. Check health:
-   ```powershell
-   Invoke-RestMethod http://127.0.0.1:8000/health
-   ```
+You need [Python 3.11](https://www.python.org/downloads/) and [Node.js 22](https://nodejs.org/). Run these in PowerShell from the project folder.
 
-<<<<<<< HEAD
+First time only:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+cd frontend
+npm ci
+npm run build
+cd ..
+```
+
+Every time:
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn backend.app.main:app
+```
+
+Then open <http://127.0.0.1:8000>. The first label analysis downloads the OCR models, so it needs internet and takes longer.
+
+On macOS or Linux, use `.venv/bin/python` instead of `.\.venv\Scripts\python.exe`.
+
+### While changing the website
+
+Keep the API running, and in a second window:
+
+```powershell
+cd frontend
+npm run dev
+```
+
+Open <http://localhost:5173>.
+
+## Settings
+
+Copy `.env.example` to `.env` to change API keys, allowed origins, the photo size limit or the request limit.
+
+## Deploy with Docker
+
+```powershell
+docker build -t smart-label .
+docker run -p 8000:8000 --env-file .env smart-label
+```
+
+There is no login. Add one before sharing a public address with people you do not know. Camera scanning needs HTTPS anywhere other than your own computer.
+
+## Tests
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest
+```
+
 ## Download a PDF Report
 
-Start the server, open <http://127.0.0.1:8000/docs>, expand `POST /verify/report.pdf`, click **Try it out**, add one or more photos of the same product (up to 8), click **Execute**, then **Download file**.
+Use **Download PDF Report** under the results on the website. To call the API directly instead, start the server, open <http://127.0.0.1:8000/docs>, expand `POST /verify/report.pdf`, click **Try it out**, add one or more photos of the same product (up to 8), click **Execute**, then **Download file**.
 
 ## Label Declaration Checks
 
@@ -78,8 +113,6 @@ python src/eval/eval_compliance.py --data data/my_photos --labels tuning.csv
 
 Fix rules using `tuning.csv` only, and measure with `holdout.csv`.
 
-=======
->>>>>>> tejas-smart-label
 ## LLM Auto-Router Configuration
 
 - **Offline / CI default**: `LLM_PROVIDER=none`
@@ -88,7 +121,7 @@ Fix rules using `tuning.csv` only, and measure with `holdout.csv`.
 
 ## Evaluation
 
-Evaluation needs `data/answer_key.csv`, and reference lookup also uses `data/packsense_india_usable.csv`.
+Evaluation needs `data/answer_key.csv` and the images under `datasets/`. Neither is in this repository, so add your own copies first. Reference lookup uses `data/packsense_india_usable.csv`.
 
 ```powershell
 # Evaluate on tuning split (default, uses data/ocr_cache/ and data/llm_cache/)

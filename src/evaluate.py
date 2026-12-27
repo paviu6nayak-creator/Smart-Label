@@ -32,6 +32,14 @@ FIELDS = ("mrp", "expiry_date", "mfg_date", "net_content", "sugar_per_100g", "al
 ROUTER_FIELDS = ("mrp", "expiry_date", "net_content", "sugar_per_100g")
 
 
+def require_answer_key() -> None:
+    if not ANSWER_KEY_CSV.is_file():
+        raise SystemExit(
+            f"Missing {ANSWER_KEY_CSV}. It holds the hand-checked correct values for each split image "
+            "(columns: image_path, mrp, expiry_date, mfg_date, net_content, sugar_per_100g, allergens)."
+        )
+
+
 def cache_path_for(image_path: str) -> Path:
     digest = hashlib.md5(image_path.encode("utf-8")).hexdigest()[:12]
     stem = Path(image_path).stem
@@ -171,6 +179,7 @@ def run_mode(
 
 
 def main() -> None:
+    require_answer_key()
     with TUNING_CSV.open("r", encoding="utf-8", newline="") as f:
         tuning_rows = list(csv.DictReader(f))
 

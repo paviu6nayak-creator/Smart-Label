@@ -7,14 +7,7 @@ from typing import Any
 
 from rapidfuzz import fuzz
 
-<<<<<<< HEAD
 from backend.app.services.allergen_engine import extract_fssai_allergens
-=======
-from backend.app.services.allergen_engine import (
-    extract_fssai_allergens,
-    extract_ingredients_section,
-)
->>>>>>> tejas-smart-label
 
 LOW_CONFIDENCE_THRESHOLD = 0.55
 MIN_READABLE_TOKENS = 5
@@ -176,7 +169,6 @@ def _extract_dates(rows_text: list[str]) -> tuple[str, str]:
     return mfg_date, expiry_date
 
 
-<<<<<<< HEAD
 def extract_barcode_from_ocr(rows_text: list[str]) -> str | None:
     """Detect an 8- or 13-digit EAN/UPC barcode from OCR text (preferring Indian 890... codes)."""
     joined = " ".join(rows_text)
@@ -223,105 +215,6 @@ def _match_nutrition_key(line: str) -> tuple[str, int] | None:
             end_idx = tok_m.end()
             break
     return best_key, end_idx
-=======
-
-def extract_barcode_from_ocr(rows_text: list[str]) -> str | None:
-    """Detect valid EAN-8, UPC-A and EAN-13 barcodes from OCR text."""
-
-    joined = " ".join(rows_text)
-
-    # Find possible 8, 12 or 13 digit barcode candidates.
-    candidates = re.findall(
-        r"(?<!\d)(\d{8}|\d{12}|\d{13})(?!\d)",
-        joined,
-    )
-
-    def is_valid_gtin(code: str) -> bool:
-        """Validate barcode using the GS1 check-digit algorithm."""
-
-        digits = [int(digit) for digit in code]
-
-        check_digit = digits[-1]
-        data_digits = digits[:-1]
-
-        total = 0
-
-        # Apply alternating weights from right to left.
-        for position, digit in enumerate(reversed(data_digits)):
-            weight = 3 if position % 2 == 0 else 1
-            total += digit * weight
-
-        calculated_check_digit = (10 - (total % 10)) % 10
-
-        return calculated_check_digit == check_digit
-
-    valid_candidates = []
-
-    for code in candidates:
-        if is_valid_gtin(code) and code not in valid_candidates:
-            valid_candidates.append(code)
-
-    # Prefer Indian GS1 codes beginning with 890.
-    for code in valid_candidates:
-        if code.startswith("890"):
-            return code
-
-    return valid_candidates[0] if valid_candidates else None
-
-
-
-
-def _match_nutrition_key(line: str) -> tuple[str, int] | None:
-    """Fuzzy-match nutrition labels while ignoring subcategories."""
-
-    cleaned = line.lower().strip()
-
-    # Ignore added sugars.
-    if re.search(r"\badded\b", cleaned) and re.search(r"sug|sog", cleaned):
-        return None
-
-    # Ignore saturated and trans fat.
-    if re.search(r"\b(saturated|trans)\b", cleaned):
-        return None
-
-    # Ignore ingredients.
-    if re.search(r"\bingredients?\b", cleaned):
-        return None
-
-    cleaned_words = re.sub(r"[^a-z\s]", " ", cleaned).split()
-
-    if not cleaned_words:
-        return None
-
-    patterns = [
-        ("sugars_g", ("sugars", "sugar")),
-        ("carbohydrates_g", ("carbohydrates", "carbohydrate", "carbs")),
-        ("fat_g", ("total fat", "fat")),
-        ("protein_g", ("protein", "proteins")),
-        ("energy_kcal", ("energy", "calories", "kcal")),
-        ("sodium_mg", ("sodium",)),
-    ]
-
-    for key, keywords in patterns:
-        for keyword in keywords:
-            keyword_words = keyword.split()
-
-            if len(keyword_words) == 1:
-                score = max(
-                    fuzz.ratio(keyword, word)
-                    for word in cleaned_words
-                )
-            else:
-                score = fuzz.partial_ratio(keyword, cleaned)
-
-            if score >= 78:
-                match = re.search(re.escape(keyword.split()[-1]), cleaned)
-                if match:
-                    return key, match.end()
-
-    return None
-
->>>>>>> tejas-smart-label
 
 
 def _parse_nutrition_number(token_text: str, field_key: str) -> dict[str, Any] | None:
@@ -367,7 +260,6 @@ def _parse_nutrition_number(token_text: str, field_key: str) -> dict[str, Any] |
 _ADDED_SUGAR = re.compile(r"(?:of\s+which\s+)?\badded\s*sugars?\b.*?(?=\btotal\b|$)", re.IGNORECASE)
 
 
-<<<<<<< HEAD
 def _extract_nutrition(rows_text: list[str]) -> tuple[dict[str, float | None], dict[str, dict[str, Any]]]:
     nutrition: dict[str, float | None] = {
         "sugars_g": None,
@@ -408,176 +300,25 @@ def _extract_nutrition(rows_text: list[str]) -> tuple[dict[str, float | None], d
 def extract_fields(ocr_lines: list[dict[str, Any]]) -> dict[str, Any]:
     """Extract Legal Metrology, Nutrition, Barcode, and FSSAI Allergens from OCR lines."""
     confs = [float(item.get("confidence", 0.0)) for item in ocr_lines]
-=======
-
-
-def _extract_nutrition(
-    rows_text: list[str],
-) -> tuple[dict[str, float | None], dict[str, dict[str, Any]]]:
-
-    fields = [
-        "sugars_g",
-        "carbohydrates_g",
-        "fat_g",
-        "protein_g",
-        "energy_kcal",
-        "sodium_mg",
-    ]
-
-    per_serving = {key: None for key in fields}
-    per_container = {key: None for key in fields}
-    diagnostics: dict[str, dict[str, Any]] = {}
-
-    joined = " ".join(rows_text)
-
-    # Detect serving size, for example: Serving size 1/2 cup (130g)
-    serving_match = re.search(
-        r"serving\s+size.*?\(\s*(\d+(?:\.\d+)?)\s*g\s*\)",
-        joined,
-        re.IGNORECASE,
-    )
-
-    serving_size_g = (
-        float(serving_match.group(1)) if serving_match else None
-    )
-
-    # Determine whether the label explicitly identifies two columns.
-    has_two_columns = bool(
-        re.search(r"per\s+serving.*?per\s+container", joined, re.IGNORECASE)
-    )
-
-    # Identify each nutrition row.
-    patterns = {
-        "energy_kcal": r"\b(?:calories|energy)\b",
-        "fat_g": r"\btotal\s+fat\b",
-        "carbohydrates_g": r"\btotal\s+carbohydrate\b|\bcarbohydrates?\b",
-        "sugars_g": r"\btotal\s+sugars?\b",
-        "protein_g": r"\bprotein\b",
-        "sodium_mg": r"\bsodium\b",
-    }
-
-    for line in rows_text:
-
-        # Ignore added sugar, saturated fat and trans fat rows.
-        if re.search(
-            r"added\s+sugars?|saturated\s+fat|trans\s+fat",
-            line,
-            re.IGNORECASE,
-        ):
-            continue
-
-        for key, pattern in patterns.items():
-
-            match = re.search(pattern, line, re.IGNORECASE)
-
-            if not match:
-                continue
-
-            remainder = line[match.end():]
-
-            # Extract numbers with units, ignoring percentages.
-            values = []
-
-            
-            number_pattern = (
-                r"(\d+(?:\.\d+)?)\s*"
-                r"(kcal|mg|gm|g|mcg)?\s*(%)?"
-            )
-
-            for number_match in re.finditer(
-                number_pattern,
-                remainder,
-                re.IGNORECASE,
-            ):
-                value = float(number_match.group(1))
-                unit = (number_match.group(2) or "").lower()
-                is_percentage = bool(number_match.group(3))
-
-                # Ignore % Daily Value numbers.
-                if is_percentage:
-                    continue
-
-                if key == "energy_kcal" and value > 950:
-                    continue
-
-                if key == "sodium_mg" and value > 40000:
-                    continue
-
-                if key not in {"energy_kcal", "sodium_mg"} and value > 100:
-                    continue
-
-                values.append(value)
-
-
-            if not values:
-                continue
-
-            # First number is per serving; second is per container.
-            per_serving[key] = values[0]
-            diagnostics[key] = {
-                "value": values[0],
-                "raw": remainder.strip(),
-                "status": "ok",
-                "basis": "per_serving",
-            }
-
-            if has_two_columns and len(values) >= 2:
-                per_container[key] = values[1]
-
-    # Calculate per 100g only when serving size and column basis are known.
-    per_100g = {key: None for key in fields}
-
-    if serving_size_g and serving_size_g > 0 and has_two_columns:
-        for key, value in per_serving.items():
-            if value is not None:
-                per_100g[key] = round(
-                    value * 100 / serving_size_g, 2
-                )
-
-    return {
-        "serving_size_g": serving_size_g,
-        "per_serving": per_serving,
-        "per_container": per_container,
-        "per_100g": per_100g,
-        "has_two_columns": has_two_columns,
-    }, diagnostics
-
-
-
-
-def extract_fields(ocr_lines: list[dict[str, Any]]) -> dict[str, Any]:
-    confs = [
-        float(item.get("confidence", 0.0))
-        for item in ocr_lines
-    ]
-
->>>>>>> tejas-smart-label
     mean_conf = sum(confs) / len(confs) if confs else 0.0
     token_count = _count_readable_tokens(ocr_lines)
 
     ocr_quality = (
         "low_confidence_retake"
-<<<<<<< HEAD
         if (mean_conf < LOW_CONFIDENCE_THRESHOLD or token_count < MIN_READABLE_TOKENS)
-=======
-        if (
-            mean_conf < LOW_CONFIDENCE_THRESHOLD
-            or token_count < MIN_READABLE_TOKENS
-        )
->>>>>>> tejas-smart-label
         else "ok"
     )
 
     rows_text = group_ocr_into_rows(ocr_lines)
-<<<<<<< HEAD
-=======
-
->>>>>>> tejas-smart-label
     mrp = _extract_mrp(rows_text)
     mfg_date, expiry_date = _extract_dates(rows_text)
     net_content = _extract_net_content(rows_text)
     barcode = extract_barcode_from_ocr(rows_text)
-<<<<<<< HEAD
+    has_ingredients = any(re.search(r"ngredients?\b", row, re.IGNORECASE) for row in rows_text)
+    # "06/2027" is stored as the 1st of the month; remember that no day was printed.
+    month_only = expiry_date.endswith("-01") and not any(
+        re.search(r"\b0?1\s*(?:[./-]\s*\d{1,2}\s*[./-]|[-/ ]?\s*[A-Za-z]{3,4})", row) for row in rows_text
+    )
     nutrition, nutrition_diagnostics = _extract_nutrition(rows_text)
     allergens = extract_fssai_allergens(ocr_lines)
 
@@ -586,45 +327,15 @@ def extract_fields(ocr_lines: list[dict[str, Any]]) -> dict[str, Any]:
         "mean_confidence": round(mean_conf, 4),
         "readable_tokens": token_count,
         "barcode": barcode,
-=======
-
-    nutrition_data, nutrition_diagnostics = _extract_nutrition(rows_text)
-
-    ingredients_text = extract_ingredients_section(rows_text)
-
-    allergens = extract_fssai_allergens(
-        ocr_lines,
-        ingredients_text,
-    )
-    return {
-    "ingredients_text": ingredients_text,
-    "ocr_quality": ocr_quality,
-        "mean_confidence": round(mean_conf, 4),
-        "readable_tokens": token_count,
-        "barcode": barcode,
-
->>>>>>> tejas-smart-label
+        "has_ingredients_section": has_ingredients,
         "legal_metrology": {
             "mrp": mrp,
             "mfg_date": mfg_date,
             "expiry_date": expiry_date,
+            "expiry_month_only": month_only,
             "net_content": net_content,
         },
-<<<<<<< HEAD
         "nutrition_per_100g": nutrition,
         "nutrition_diagnostics": nutrition_diagnostics,
-=======
-
-        # Keep this key for compatibility with router.py and validator.py.
-        "nutrition_per_100g": nutrition_data["per_100g"],
-
-        # New nutrition information.
-        "nutrition_per_serving": nutrition_data["per_serving"],
-        "nutrition_per_container": nutrition_data["per_container"],
-        "serving_size_g": nutrition_data["serving_size_g"],
-
-        "nutrition_diagnostics": nutrition_diagnostics,
-        "ocr_rows": rows_text,
->>>>>>> tejas-smart-label
         "allergens": allergens,
     }
