@@ -276,29 +276,6 @@ def check_compliance(
 
     next_heading = r"nutrition|allerg|contains|manufactured|marketed|packed|mrp|m\.r\.p|net\s*(?:wt|weight|qty|quantity)|best\s*before|fssai|batch|store|energy|total\s*sugar"
 
-<<<<<<< Updated upstream
-    # Every ingredient row, up to the next heading on the pack. The words that are also
-    # common inside an ingredient list ("contains", "packed", "energy") only count at the start of a row.
-    ingredients_end = (
-        r"^\W*(?:nutrition|allerg|contains\s*:|contains\s+(?:wheat|gluten|milk|soy|nuts?|peanut|egg|fish|sulphite)"
-        r"|may\s+contain|manufactured|mfd|mfg|marketed|packed\s+(?:by|on)|net\b|best\s*before|use\s*by|exp\b|expiry"
-        r"|batch|lot\s*no|store\b|storage|energy|total\s*sugar|country\s*of|customer|consumer)"
-        r"|\bm\.?r\.?p\b|\bfssai\b|nutrition(?:al)?\s*(?:information|facts)"
-    )
-    heading = r"\b[il1|]ng(?:r|re)[a-z]{0,2}d[a-z]{0,3}nts?\b"
-    ingredients = ""
-    for i, row in enumerate(rows):
-        if re.search(heading, row, re.IGNORECASE):
-            block = [re.split(heading + r"\s*[:\-]?\s*", row, maxsplit=1, flags=re.IGNORECASE)[1]]
-            for following in rows[i + 1 : i + 30]:
-                if re.search(ingredients_end, following, re.IGNORECASE):
-                    break
-                block.append(following)
-            ingredients = " ".join(part for part in block if part).strip()
-            break
-
-=======
->>>>>>> Stashed changes
     # Name: from the barcode, otherwise the largest text on the pack
     sizes = []
     for line in ocr_lines:
@@ -329,7 +306,7 @@ def check_compliance(
 
     fssai = {
         "food_name": _item(bool(printed_name), note=name_note, value=printed_name),
-        "ingredient_list": _item(bool(ingredients) or has(heading), value=ingredients),
+        "ingredient_list": _item(has_ingredients, value=ingredients),
         "quid_percentage": _item(bool(quid), None, "Required only for key or emphasised ingredients.", value=read(r"(?:[a-z][a-z ]{2,30})?\(?\s*\d+(?:\.\d+)?\s*%\)?") if quid else ""),
         "nutrition_panel": _item(not missing_nutrients, note=f"Missing: {', '.join(missing_nutrients)}" if missing_nutrients else "", value=nutrition_rows),
         "veg_nonveg_symbol": _item(symbol is not None, note=symbol.replace("_", "-") if symbol else "Symbol not detected in the image.", value=symbol_text),
