@@ -147,7 +147,7 @@ function LabelUpload({ barcode, onMessage }) {
 
         <button type="button" className="primary-button upload-button" onClick={analyze} disabled={isAnalyzing}>
           {t(isAnalyzing ? "Analyzing..." : "Analyze Label")}
-          <Sparkles size={17} />
+          <Sparkles size={16} />
         </button>
       </div>
 

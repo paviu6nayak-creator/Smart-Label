@@ -1,20 +1,19 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import {
   ScanBarcode,
-  Upload,
   ShieldCheck,
   Leaf,
   Search,
   FileCheck,
   Activity,
   ArrowRight,
-  ImagePlus,
   X,
-  Menu,
   Languages
 } from "lucide-react";
 
 import { api, errorMessage } from "./api";
+import FlowLines from "./components/FlowLines";
 import BarcodeScanner from "./components/BarcodeScanner";
 import LabelUpload from "./components/LabelUpload";
 import ProductResult from "./components/ProductResult";
@@ -22,10 +21,10 @@ import { LANGUAGES, LanguageContext, savedLanguage, saveLanguage, translator } f
 import "./App.css";
 
 const NAV = [
-  ["#home", "Dashboard", Activity],
-  ["#barcode", "Barcode Scanner", ScanBarcode],
-  ["#upload", "Upload Label", Upload],
-  ["#features", "Verification", FileCheck],
+  ["home", "Dashboard"],
+  ["barcode", "Barcode Scanner"],
+  ["upload", "Upload Label"],
+  ["features", "Verification"],
 ];
 
 function App() {
@@ -37,11 +36,45 @@ function App() {
   };
   const [barcode, setBarcode] = useState("");
   const [message, setMessage] = useState("");
-  const [menuOpen, setMenuOpen] = useState(false);
   const [product, setProduct] = useState(null);
   const [isSearching, setIsSearching] = useState(false);
   const [online, setOnline] = useState(null);
-  const [activeLink, setActiveLink] = useState("#home");
+  const [activeLink, setActiveLink] = useState("home");
+  const [pill, setPill] = useState({ width: 0, left: 0 });
+  const navRef = useRef(null);
+
+  // Slide the highlight under the current link
+  useLayoutEffect(() => {
+    const place = () => {
+      const link = navRef.current.querySelector(".active");
+      setPill({ width: link.offsetWidth, left: link.offsetLeft, top: link.offsetTop });
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    navRef.current.querySelectorAll("a").forEach((link) => observer.observe(link));
+    return () => observer.disconnect();
+  }, [activeLink]);
+
+  // Follow the reader down the page
+  useEffect(() => {
+    const spy = () => {
+      const passed = NAV.filter(([id]) => document.getElementById(id).getBoundingClientRect().top < 200);
+      setActiveLink(passed.length ? passed[passed.length - 1][0] : "home");
+    };
+    window.addEventListener("scroll", spy, { passive: true });
+    return () => window.removeEventListener("scroll", spy);
+  }, []);
+
+  const goTo = (event, id) => {
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!document.startViewTransition || still) return; // the link scrolls normally
+    event.preventDefault();
+    document.startViewTransition(() => {
+      flushSync(() => setActiveLink(id));
+      document.getElementById(id).scrollIntoView({ behavior: "instant" });
+      window.history.replaceState(null, "", `#${id}`);
+    });
+  };
 
   useEffect(() => {
     const check = () =>
@@ -95,122 +128,61 @@ function App() {
     <LanguageContext.Provider value={language}>
     <div className="app">
 
-      {/* SIDEBAR */}
+      <header className="header">
+        <a className="brand" href="#home" onClick={(e) => goTo(e, "home")}>
+          <Leaf size={32} />
+          Smart Product Verification System
+        </a>
 
-      <aside className={`sidebar ${menuOpen ? "sidebar-open" : ""}`}>
-
-        <div className="brand">
-          <div className="brand-icon">
-            <Leaf size={25} />
-          </div>
-
-          <div>
-            <h2>Smart Product Verification System</h2>
-          </div>
-        </div>
-
-        <div className="nav-heading">{t("MENU")}</div>
-
-        <nav className="navigation">
-          {NAV.map(([href, label, Icon]) => (
+        <nav className="navigation" ref={navRef}>
+          <span className="nav-pill" style={{ width: pill.width, transform: `translate(${pill.left}px, ${pill.top || 0}px)` }} />
+          {NAV.map(([id, label]) => (
             <a
-              key={href}
-              href={href}
-              className={`nav-item ${activeLink === href ? "active" : ""}`}
-              onClick={() => {
-                setActiveLink(href);
-                setMenuOpen(false);
-              }}
+              key={id}
+              href={`#${id}`}
+              className={`nav-item ${activeLink === id ? "active" : ""}`}
+              aria-current={activeLink === id ? "location" : undefined}
+              onClick={(e) => goTo(e, id)}
             >
-              <Icon size={19} />
               {t(label)}
             </a>
           ))}
         </nav>
 
-        <label className="language-picker">
-          {t("Language")}
-          <select value={language} onChange={(e) => changeLanguage(e.target.value)}>
-            {LANGUAGES.map(([code, name]) => (
-              <option key={code} value={code}>{name}</option>
-            ))}
-          </select>
-        </label>
+        <div className="header-tools">
+          <label className="language-picker">
+            <span className="visually-hidden">{t("Language")}</span>
+            <select value={language} onChange={(e) => changeLanguage(e.target.value)}>
+              {LANGUAGES.map(([code, name]) => (
+                <option key={code} value={code}>{name}</option>
+              ))}
+            </select>
+          </label>
 
-        <div className="sidebar-bottom">
-          <div className="help-card">
-            <ShieldCheck size={25} />
-
-            <h4>{t("Stay Safe.")}</h4>
-
-            <p>
-              {t("Make informed choices with AI-powered label intelligence.")}
-            </p>
-          </div>
-
-          <p className="sidebar-footer">
-            SMART PRODUCT VERIFICATION SYSTEM © 2026
-          </p>
-        </div>
-
-      </aside>
-
-      {/* MAIN CONTENT */}
-
-      <main className="main-content" id="home">
-
-        {/* TOP NAVBAR */}
-
-        <header className="topbar">
-
-          <button
-            className="menu-button"
-            aria-label="Open menu"
-            onClick={() => setMenuOpen(!menuOpen)}
-          >
-            <Menu size={23} />
-          </button>
-
-          <div className="breadcrumb">
-            {t("Workspace")} <span>/</span> {t("Dashboard")}
-          </div>
-
-          <div className={`topbar-right ${online === false ? "offline" : ""}`} role="status">
+          <div className={`status ${online === false ? "offline" : ""}`} role="status">
             <span className="status-dot"></span>
             <span>{t(online === null ? "Checking..." : online ? "System Ready" : "Server Offline")}</span>
           </div>
+        </div>
+      </header>
 
-        </header>
+      <main className="main-content" id="home">
+        <FlowLines />
 
         {/* HERO SECTION */}
 
         <section className="hero">
 
-          <div className="hero-content">
+          <h1>
+            {t("Know What's")} {t("Inside.")}
+          </h1>
 
-            <h1>
-              {t("Know What's")}
-              <span> {t("Inside.")}</span>
-            </h1>
+          <p>{t("Scan barcodes and analyze product labels with intelligent AI technology.")}</p>
 
-            <p>
-              {t("Scan barcodes and analyze product labels with intelligent AI technology.")}
-            </p>
-
-            <a href="#barcode" className="hero-button">
-              {t("Get Started")}
-              <ArrowRight size={18} />
-            </a>
-
-          </div>
-
-          <div className="hero-visual">
-            <div className="hero-circle">
-              <div className="hero-leaf">
-                <Leaf size={95} />
-              </div>
-            </div>
-          </div>
+          <a href="#barcode" className="hero-button" onClick={(e) => goTo(e, "barcode")}>
+            {t("Get Started")}
+            <ArrowRight size={16} />
+          </a>
 
         </section>
 
@@ -219,9 +191,7 @@ function App() {
         <section className="stats-grid">
 
           <div className="stat-card">
-            <div className="stat-icon green">
-              <ScanBarcode size={23} />
-            </div>
+            <ScanBarcode size={32} />
 
             <div>
               <h3>{t("Barcode")}</h3>
@@ -230,9 +200,7 @@ function App() {
           </div>
 
           <div className="stat-card">
-            <div className="stat-icon orange">
-              <ShieldCheck size={23} />
-            </div>
+            <ShieldCheck size={32} />
 
             <div>
               <h3>{t("AI Verification")}</h3>
@@ -241,9 +209,7 @@ function App() {
           </div>
 
           <div className="stat-card">
-            <div className="stat-icon green">
-              <Languages size={23} />
-            </div>
+            <Languages size={32} />
 
             <div>
               <h3>{t("Multilingual")}</h3>
@@ -262,17 +228,9 @@ function App() {
               <h2>{t("Barcode")}</h2>
               <p>{t("Enter the product barcode")}</p>
             </div>
-
-            <div className="heading-icon">
-              <ScanBarcode size={26} />
-            </div>
           </div>
 
           <div className="barcode-card">
-
-            <div className="barcode-icon">
-              <ScanBarcode size={32} />
-            </div>
 
             <div className="barcode-content">
               <h3>{t("Scan or Enter Barcode")}</h3>
@@ -287,7 +245,7 @@ function App() {
               >
 
                 <div className="input-wrapper">
-                  <Search size={19} />
+                  <Search size={16} />
 
                   <input
                     type="text"
@@ -305,7 +263,7 @@ function App() {
   disabled={isSearching}
 >
   {t(isSearching ? "Searching..." : "Verify Product")}
-  <ArrowRight size={17} />
+  <ArrowRight size={16} />
 </button>
 
               </form>
@@ -327,10 +285,6 @@ function App() {
             <div>
               <h2>{t("Analyze Food Label")}</h2>
               <p>{t("Upload a product label for intelligent analysis.")}</p>
-            </div>
-
-            <div className="heading-icon">
-              <ImagePlus size={26} />
             </div>
           </div>
 
@@ -384,12 +338,15 @@ function App() {
             <span>{t(message)}</span>
 
             <button aria-label="Dismiss message" onClick={() => setMessage("")}>
-              <X size={17} />
+              <X size={16} />
             </button>
           </div>
         )}
 
         <footer className="footer">
+          <p>
+            <strong>{t("Stay Safe.")}</strong> {t("Make informed choices with AI-powered label intelligence.")}
+          </p>
           <p>© 2026 Smart Product Verification System.</p>
         </footer>
 
