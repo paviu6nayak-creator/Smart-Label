@@ -215,14 +215,22 @@ def check_compliance(
     warning_pattern = (r"contains\s*(?:an?\s*)?(?:artificial|non[\s-]*caloric)?\s*sweetener|not\s*recommended\s*for|phenylketonur|not\s*for\s*(?:children|infants)")
     warning = has(warning_pattern)
 
-    # Ingredient rows, up to the next heading on the pack
     next_heading = r"nutrition|allerg|contains|manufactured|marketed|packed|mrp|m\.r\.p|net\s*(?:wt|weight|qty|quantity)|best\s*before|fssai|batch|store|energy|total\s*sugar"
+
+    # Every ingredient row, up to the next heading on the pack. The words that are also
+    # common inside an ingredient list ("contains", "packed", "energy") only count at the start of a row.
+    ingredients_end = (
+        r"^\W*(?:nutrition|allerg|contains\s*:|contains\s+(?:wheat|gluten|milk|soy|nuts?|peanut|egg|fish|sulphite)"
+        r"|may\s+contain|manufactured|mfd|mfg|marketed|packed\s+(?:by|on)|net\b|best\s*before|use\s*by|exp\b|expiry"
+        r"|batch|lot\s*no|store\b|storage|energy|total\s*sugar|country\s*of|customer|consumer)"
+        r"|\bm\.?r\.?p\b|\bfssai\b|nutrition(?:al)?\s*(?:information|facts)"
+    )
     ingredients = ""
     for i, row in enumerate(rows):
         if re.search(r"\bingredients?\b", row, re.IGNORECASE):
             block = [re.split(r"\bingredients?\b\s*[:\-]?\s*", row, maxsplit=1, flags=re.IGNORECASE)[1]]
-            for following in rows[i + 1 : i + 8]:
-                if re.search(next_heading, following, re.IGNORECASE):
+            for following in rows[i + 1 : i + 30]:
+                if re.search(ingredients_end, following, re.IGNORECASE):
                     break
                 block.append(following)
             ingredients = " ".join(part for part in block if part).strip()

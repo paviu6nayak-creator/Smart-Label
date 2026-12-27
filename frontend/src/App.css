@@ -499,15 +499,23 @@
   overflow-wrap: anywhere;
 }
 
+.photo-grid .preview-area {
+  position: relative;
+}
+
 .remove-button {
+  position: absolute;
+  top: 6px;
+  right: 6px;
   display: flex;
   align-items: center;
-  gap: 7px;
-  background: #fff0f0;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
   border: none;
-  color: #c34e4e;
-  padding: 9px 13px;
-  border-radius: 7px;
+  border-radius: 50%;
+  background: #c34e4e;
+  color: white;
   cursor: pointer;
 }
 
@@ -794,21 +802,6 @@
 .allergen-alert h4,
 .allergen-warning h4 {
   margin-bottom: 10px;
-}
-
-.verification-result details {
-  margin-top: 20px;
-  color: #237b4b;
-  cursor: pointer;
-}
-
-.verification-result pre {
-  margin-top: 12px;
-  padding: 15px;
-  background: #f5f8f5;
-  border-radius: 10px;
-  overflow-x: auto;
-  font-size: 12px;
 }
 
 @media (max-width: 600px) {

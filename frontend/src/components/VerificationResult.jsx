@@ -8,6 +8,13 @@ const OVERALL = {
   LOW_CONFIDENCE_RETAKE: ["unsure", "Photo too unclear: please retake it"],
 };
 
+// Parameters shown without the explanatory notes under them
+const NO_NOTES = new Set([
+  "food_name", "unit_sale_price", "fssai", "allergen_contains_statement", "manufacture_date",
+  "ingredient_list", "country_of_origin", "quid_percentage", "storage_or_usage_instructions",
+  "consumer_care_details", "additive_and_flavour_declaration", "statutory_warning",
+]);
+
 // The order in which the parameters are shown
 const PARAMETERS = [
   ["food_name", "Name of the food (brand and product)"],
@@ -87,15 +94,16 @@ function ParameterBox({ row, t }) {
       </div>
       {value && (
         <p className="field-value">
-          {t(row.detected ? "Value" : "Partly read")} : &#39;{value}&#39;
+          {row.detected ? value : `${t("Partly read")} : ${value}`}
         </p>
       )}
       {row.problems.map((problem) => (
         <strong className="field-problem" key={problem}>{problem}</strong>
       ))}
-      {row.notes.map((note) => (
-        <small key={note}>{note}</small>
-      ))}
+      {!NO_NOTES.has(row.key) &&
+        row.notes.map((note) => (
+          <small key={note}>{note}</small>
+        ))}
     </div>
   );
 }
@@ -155,11 +163,6 @@ function VerificationResult({ result, onDownload, isDownloading }) {
         <Download size={16} />
         {t(isDownloading ? "Preparing..." : "Download PDF Report")}
       </button>
-
-      <details>
-        <summary>{t("View Complete Extracted Label Data")}</summary>
-        <pre>{JSON.stringify(result.extracted, null, 2)}</pre>
-      </details>
     </div>
   );
 }

@@ -125,12 +125,11 @@ def _parameter_rows(compliance: dict[str, Any], fields: dict[str, Any], t, rupee
         if key == "mrp" and not detected and mrp is not None:
             detected, value = True, mrp
 
-        lines = [t("Detected" if detected else "Not Detected")]
-        if value not in (None, ""):
-            lines.append(f"{t('Value' if detected else 'Partly read')} : '{value}'")
-        allergens = (fields.get("allergens") or {}).get("ocr_value")
-        if key == "allergen_contains_statement" and allergens:
-            lines.append(f"{t('Allergens found')}: {_value(allergens).replace('peanuts_tree_nuts', 'peanuts / tree nuts')}")
+        # A detected parameter shows just what was read; otherwise it says so.
+        if detected:
+            lines = [str(value) if value not in (None, "") else t("Detected")]
+        else:
+            lines = [t("Not Detected")]
         status = (fields.get(COMPARED_FIELDS.get(key, "")) or {}).get("status")
         if status == "MISMATCH":
             lines.append(t("Does not match the reference"))

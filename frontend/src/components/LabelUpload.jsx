@@ -131,9 +131,14 @@ function LabelUpload({ barcode, onMessage }) {
                 <figcaption className="preview-info">
                   {index + 1}. {photo.file.name}
                 </figcaption>
-                <button type="button" className="remove-button" onClick={() => removePhoto(photo)}>
+                <button
+                  type="button"
+                  className="remove-button"
+                  aria-label={`${t("Remove")} ${photo.file.name}`}
+                  title={t("Remove")}
+                  onClick={() => removePhoto(photo)}
+                >
                   <X size={16} />
-                  {t("Remove")}
                 </button>
               </figure>
             ))}

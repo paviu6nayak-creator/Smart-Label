@@ -112,3 +112,15 @@ def test_ocr_spacing_and_bare_numbers(text, section, name, present):
 )
 def test_partial_statements_are_false(texts, section, name):
     assert _check(texts + ["Some other label words here"])[section][name]["present"] is False
+
+
+def test_ingredient_value_lists_every_row():
+    texts = ["Ingredients: wheat flour, sugar,"] + [f"spice {i}," for i in range(10)]
+    texts += ["CONTAINS PERMITTED NATURAL COLOUR, salt, packed in edible oil.", "Contains: Wheat", "Net Weight: 100 g"]
+    lines = [
+        {"text": text, "confidence": 0.99, "box": [[0, i * 40], [400, i * 40], [400, i * 40 + 20], [0, i * 40 + 20]]}
+        for i, text in enumerate(texts)
+    ]
+    value = check_compliance(lines, extract_fields(lines))["fssai"]["ingredient_list"]["value"]
+    assert "spice 9" in value and "salt" in value
+    assert "Contains: Wheat" not in value and "Net Weight" not in value
