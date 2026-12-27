@@ -8,5 +8,6 @@ paddleocr
 paddlepaddle==3.2.2
 rapidfuzz
 requests
-reportlab
+reportlab>=4.4
+uharfbuzz  # shapes Hindi and Kannada text in the PDF report
 pytest

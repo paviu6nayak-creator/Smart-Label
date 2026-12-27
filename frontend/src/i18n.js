@@ -121,6 +121,17 @@ const hi = {
   "Fat": "वसा",
   "Protein": "प्रोटीन",
   "Sodium": "सोडियम",
+  "Smart Product Verification System Report": "स्मार्ट उत्पाद सत्यापन प्रणाली रिपोर्ट",
+  "Scan Summary": "स्कैन सारांश",
+  "Verification Results": "सत्यापन परिणाम",
+  "Verification status": "सत्यापन स्थिति",
+  "Product": "उत्पाद",
+  "Photos uploaded": "अपलोड की गई फोटो",
+  "Unclear photos (retake)": "अस्पष्ट फोटो (दोबारा लें)",
+  "OCR lines detected": "ओसीआर से पढ़ी पंक्तियाँ",
+  "OCR confidence": "ओसीआर विश्वसनीयता",
+  "Needs attention": "ध्यान देने की आवश्यकता",
+  "None": "कोई नहीं",
 };
 
 const kn = {
@@ -237,9 +248,22 @@ const kn = {
   "Fat": "ಕೊಬ್ಬು",
   "Protein": "ಪ್ರೋಟೀನ್",
   "Sodium": "ಸೋಡಿಯಂ",
+  "Smart Product Verification System Report": "ಸ್ಮಾರ್ಟ್ ಉತ್ಪನ್ನ ಪರಿಶೀಲನಾ ವ್ಯವಸ್ಥೆಯ ವರದಿ",
+  "Scan Summary": "ಸ್ಕ್ಯಾನ್ ಸಾರಾಂಶ",
+  "Verification Results": "ಪರಿಶೀಲನೆಯ ಫಲಿತಾಂಶ",
+  "Verification status": "ಪರಿಶೀಲನೆಯ ಸ್ಥಿತಿ",
+  "Product": "ಉತ್ಪನ್ನ",
+  "Photos uploaded": "ಅಪ್‌ಲೋಡ್ ಮಾಡಿದ ಫೋಟೋಗಳು",
+  "Unclear photos (retake)": "ಅಸ್ಪಷ್ಟ ಫೋಟೋಗಳು (ಮತ್ತೆ ತೆಗೆಯಿರಿ)",
+  "OCR lines detected": "ಒಸಿಆರ್ ಓದಿದ ಸಾಲುಗಳು",
+  "OCR confidence": "ಒಸಿಆರ್ ವಿಶ್ವಾಸಾರ್ಹತೆ",
+  "Needs attention": "ಗಮನಿಸಬೇಕಾಗಿದೆ",
+  "None": "ಯಾವುದೂ ಇಲ್ಲ",
 };
 
 const TEXT = { hi, kn };
+
+export const textFor = (language) => TEXT[language] ?? {};
 const KEY = "language";
 
 export const LanguageContext = createContext("en");

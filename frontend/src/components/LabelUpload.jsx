@@ -1,13 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { Sparkles, Upload, X } from "lucide-react";
 import { api, errorMessage } from "../api";
 import VerificationResult from "./VerificationResult";
 
 const MAX_PHOTOS = 8;
 
-import { useT } from "../i18n";
+import { LanguageContext, textFor, useT } from "../i18n";
 function LabelUpload({ barcode, onMessage }) {
   const t = useT();
+  const language = useContext(LanguageContext);
   const [photos, setPhotos] = useState([]);
   const [dragging, setDragging] = useState(false);
   const [result, setResult] = useState(null);
@@ -68,7 +69,7 @@ function LabelUpload({ barcode, onMessage }) {
   const download = async () => {
     setIsDownloading(true);
     try {
-      const response = await api.post("/report.pdf", result, { responseType: "blob" });
+      const response = await api.post("/report.pdf", { ...result, language, translations: textFor(language) }, { responseType: "blob" });
       const url = URL.createObjectURL(response.data);
       const link = document.createElement("a");
       link.href = url;
