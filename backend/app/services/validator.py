@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import calendar
 import logging
 import re
-from pathlib import Path
+from datetime import date
 from typing import Any
 
 import pandas as pd
@@ -59,6 +60,40 @@ def lookup_packsense(barcode: str | None) -> dict[str, Any] | None:
         return idx[padded]
     stripped = code.lstrip("0")
     return idx.get(stripped)
+
+
+def packsense_product(row: dict[str, Any]) -> dict[str, Any]:
+    """Turn a raw PackSense row into the same shape as an Open Food Facts product."""
+
+    def text(key: str) -> str:
+        value = row.get(key)
+        return "" if value is None or pd.isna(value) else str(value).strip()
+
+    def number(key: str) -> float | None:
+        try:
+            return float(text(key))
+        except ValueError:
+            return None
+
+    amount = text("quantity_amount").removesuffix(".0")
+    prepared = text("nutrition_preparation") == "prepared"
+    columns = {
+        "sugars_g": "sugars",
+        "carbohydrates_g": "carbohydrates",
+        "fat_g": "fat",
+        "protein_g": "proteins",
+        "sodium_g": "sodium",
+        "energy_kcal": "energy_kcal",
+    }
+    tags = [t.split(":")[-1].replace("-", " ") for t in re.split(r"[|,;]+", text("allergens_tags")) if t]
+    return {
+        "product_name": text("product_name"),
+        "brands": text("brands"),
+        "quantity": f"{amount} {text('quantity_unit')}".strip() if amount else "",
+        "ingredients_text": "",
+        "allergens": tags,
+        "nutrition_per_100g": {k: None if prepared else number(v) for k, v in columns.items()},
+    }
 
 
 def build_reference_from_barcode(barcode: str | None) -> dict[str, Any]:
@@ -123,6 +158,16 @@ def _norm_qty(q: str) -> tuple[float, str] | None:
     elif unit == "l":
         val, unit = val * 1000.0, "ml"
     return val, unit
+
+
+def _is_expired(expiry: str, month_only: bool, today: date) -> bool:
+    try:
+        day = date.fromisoformat(expiry)
+    except ValueError:
+        return False
+    if month_only:
+        day = day.replace(day=calendar.monthrange(day.year, day.month)[1])
+    return day < today
 
 
 def validate_extracted(extracted: dict[str, Any], reference: dict[str, Any]) -> dict[str, Any]:
@@ -196,23 +241,33 @@ def validate_extracted(extracted: dict[str, Any], reference: dict[str, Any]) -> 
         allergen_warnings.append(
             f"Reference DB lists {trace_only}, but the label mentions them only as 'may contain'."
         )
-    missing_from_ocr_decl = sorted(db_allergens - ocr_all - ocr_traces)
-    if missing_from_ocr_decl:
-        allergen_alerts.append(
-            f"CRITICAL ALLERGEN ALERT: Reference DB lists {missing_from_ocr_decl} not found in OCR label."
-        )
-    missing_from_declared_but_in_ing = sorted(ocr_inferred - ocr_declared)
-    if missing_from_declared_but_in_ing:
-        allergen_alerts.append(
-            f"CRITICAL ALLERGEN ALERT: Ingredients indicate {missing_from_declared_but_in_ing} missing from OCR Contains declaration."
-        )
-    extra_in_ocr = sorted(ocr_declared - db_allergens) if db_allergens else []
-    if extra_in_ocr:
-        allergen_alerts.append(
-            f"CRITICAL ALLERGEN ALERT: OCR declares {extra_in_ocr} missing from Reference DB."
+    can_compare = extracted.get("has_ingredients_section", True) or bool(ocr_declared)
+    if not can_compare:
+        allergen_warnings.append(
+            "No ingredient list or allergen statement was readable, so allergens were not compared. "
+            "Add a photo of that side of the pack."
         )
 
-    if trace_only:
+    if can_compare:
+        missing_from_ocr_decl = sorted(db_allergens - ocr_all - ocr_traces)
+        if missing_from_ocr_decl:
+            allergen_alerts.append(
+                f"CRITICAL ALLERGEN ALERT: Reference DB lists {missing_from_ocr_decl} not found in OCR label."
+            )
+        missing_from_declared_but_in_ing = sorted(ocr_inferred - ocr_declared)
+        if missing_from_declared_but_in_ing:
+            allergen_alerts.append(
+                f"CRITICAL ALLERGEN ALERT: Ingredients indicate {missing_from_declared_but_in_ing} missing from OCR Contains declaration."
+            )
+        extra_in_ocr = sorted(ocr_declared - db_allergens) if db_allergens else []
+        if extra_in_ocr:
+            allergen_alerts.append(
+                f"CRITICAL ALLERGEN ALERT: OCR declares {extra_in_ocr} missing from Reference DB."
+            )
+
+    if not can_compare:
+        alg_status = "NOT_ON_THIS_IMAGE"
+    elif trace_only:
         alg_status = "MISMATCH"
     elif not ocr_all and not db_allergens:
         alg_status = "MISSING_IN_DB"
@@ -224,31 +279,28 @@ def validate_extracted(extracted: dict[str, Any], reference: dict[str, Any]) -> 
         alg_status = "MATCH"
     else:
         alg_status = "MISMATCH"
-    fields_report["allergens"] = {
-        "status": alg_status,
-        "ocr_value": sorted(ocr_all),
-        "db_value": sorted(db_allergens),
-    }
+    fields_report["allergens"] = {"status": alg_status, "ocr_value": sorted(ocr_all), "db_value": sorted(db_allergens)}
 
-    # 4. MRP & 5. Expiry date
-    for fname, ocr_val in (("mrp", lm.get("mrp")), ("expiry_date", lm.get("expiry_date") or None)):
-        db_val = reference.get(fname) or None
-        if ocr_val is None and db_val is None:
-            st = "MISSING_IN_DB"
-        elif ocr_val is None:
-            st = "MISSING_ON_LABEL"
-        elif db_val is None:
-            st = "MISSING_IN_DB"
-        elif str(ocr_val).strip() == str(db_val).strip():
-            st = "MATCH"
-        else:
-            st = "MISMATCH"
-        fields_report[fname] = {"status": st, "ocr_value": ocr_val, "db_value": db_val}
+    # 4. MRP and 5. Expiry date are printed per batch, so no product database holds them.
+    mrp = lm.get("mrp")
+    fields_report["mrp"] = {
+        "status": "NOT_FOUND" if mrp is None else "READ_FROM_LABEL",
+        "ocr_value": mrp,
+        "db_value": None,
+    }
+    expiry = lm.get("expiry_date") or None
+    if expiry is None:
+        expiry_status = "NOT_FOUND"
+    elif _is_expired(expiry, lm.get("expiry_month_only", False), date.today()):
+        expiry_status = "EXPIRED"
+    else:
+        expiry_status = "NOT_EXPIRED"
+    fields_report["expiry_date"] = {"status": expiry_status, "ocr_value": expiry, "db_value": None}
 
     statuses = [v["status"] for v in fields_report.values()]
-    if allergen_alerts or "MISMATCH" in statuses:
+    if allergen_alerts or "MISMATCH" in statuses or "EXPIRED" in statuses:
         overall = "FAIL_OR_ALERT"
-    elif "MATCH" in statuses:
+    elif "MATCH" in statuses and can_compare:
         overall = "PASS"
     else:
         overall = "INCOMPLETE"

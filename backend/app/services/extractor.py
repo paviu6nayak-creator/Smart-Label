@@ -1,4 +1,3 @@
-
 """Evidence-based OCR extraction engine for Smart Label."""
 
 from __future__ import annotations
@@ -1057,6 +1056,7 @@ def extract_fields(
         rows_text
     )
 
+    # Important: nutrition extraction needs original OCR dictionaries.
     nutrition, nutrition_diagnostics = _extract_nutrition(
         ocr_lines
     )
@@ -1065,23 +1065,56 @@ def extract_fields(
         rows_text
     )
 
+    has_ingredients = any(
+        re.search(
+            r"\bingredients?\b",
+            row,
+            flags=re.IGNORECASE,
+        )
+        for row in rows_text
+    )
+
+    # Detect expiry values that contain only a month and year.
+    month_only = bool(
+        expiry_date
+        and expiry_date.endswith("-01")
+        and not any(
+            re.search(
+                r"\b\d{1,2}\s*[./-]\s*\d{1,2}\s*[./-]\s*\d{2,4}\b",
+                row,
+            )
+            or re.search(
+                r"\b\d{1,2}\s*[-/ ]?\s*[A-Za-z]{3,4}\s*[-/ ]?\s*\d{2,4}\b",
+                row,
+                flags=re.IGNORECASE,
+            )
+            for row in rows_text
+        )
+    )
+
     allergens = extract_fssai_allergens(
         ocr_lines
     )
 
     return {
         "ocr_quality": ocr_quality,
+
         "mean_confidence": round(
             mean_confidence,
             4,
         ),
+
         "readable_tokens": token_count,
+
         "barcode": barcode,
+
+        "has_ingredients_section": has_ingredients,
 
         "legal_metrology": {
             "mrp": mrp,
             "mfg_date": mfg_date,
             "expiry_date": expiry_date,
+            "expiry_month_only": month_only,
             "net_content": net_content,
         },
 

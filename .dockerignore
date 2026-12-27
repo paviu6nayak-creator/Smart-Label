@@ -1,0 +1,14 @@
+**/node_modules
+**/__pycache__
+**/.env
+**/.env.*
+.venv
+venv
+.git
+datasets
+frontend/dist
+data/compliance
+data/off_india
+data/my_photos
+data/llm_cache
+data/ocr_cache

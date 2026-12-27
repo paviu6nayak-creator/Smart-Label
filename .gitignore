@@ -3,13 +3,16 @@
 venv/
 env/
 
-# Python caches
+# Python and Node caches
 __pycache__/
 *.py[cod]
 *$py.class
 .pytest_cache/
+.mypy_cache/
+node_modules/
+frontend/dist/
 
-# Large datasets & processed data
+# Large datasets and processed data
 datasets/
 data/*.csv
 data/*.parquet
@@ -21,7 +24,7 @@ data/my_photos/
 !data/answer_key.csv
 !data/packsense_india_usable.csv
 
-# Model weights & artifacts
+# Model weights
 models/
 *.onnx
 *.pt
@@ -31,13 +34,16 @@ models/
 *.pdiparams
 .paddleocr/
 
-# Reports & OS files
+# Reports, editor and OS files
 reports/*.html
 reports/*.pdf
+.vscode/
 .DS_Store
 Thumbs.db
 
-# Environment secrets
+# Secrets and caches
 .env
+.env.*
+!.env.example
 data/llm_cache/
 data/ocr_cache/

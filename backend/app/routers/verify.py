@@ -4,12 +4,16 @@ from __future__ import annotations
 
 import os
 import tempfile
+import threading
+import time
+from collections import defaultdict, deque
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import Response
 
+from backend.app import config
 from backend.app.routers.report import download_verification_report
 from backend.app.services.compliance import check_compliance_panels, combine_panels
 from backend.app.services.ocr import ImageReadError, run_ocr
@@ -21,8 +25,27 @@ router = APIRouter(tags=["verify"])
 
 MAX_PHOTOS = 8
 
+_recent_requests: defaultdict[str, deque[float]] = defaultdict(deque)
+_rate_lock = threading.Lock()
 
-@router.post("/verify")
+
+def rate_limit(request: Request) -> None:
+    """Allow each client a limited number of verifications per minute (single server process)."""
+    limit = config.RATE_LIMIT_PER_MINUTE
+    if limit <= 0:
+        return
+    client = request.client.host if request.client else "unknown"
+    now = time.monotonic()
+    with _rate_lock:
+        times = _recent_requests[client]
+        while times and now - times[0] >= 60:
+            times.popleft()
+        if len(times) >= limit:
+            raise HTTPException(status_code=429, detail="Too many requests. Please wait a minute.")
+        times.append(now)
+
+
+@router.post("/verify", dependencies=[Depends(rate_limit)])
 def verify_label(
     file: list[UploadFile] = File(..., description="One or more photos of the same product"),
     barcode: str | None = Form(None),
@@ -33,7 +56,10 @@ def verify_label(
     tmp_paths: list[str] = []
     try:
         for upload in file:
-            content = upload.file.read()
+            content = upload.file.read(config.MAX_UPLOAD_BYTES + 1)
+            if len(content) > config.MAX_UPLOAD_BYTES:
+                limit_mb = config.MAX_UPLOAD_BYTES // (1024 * 1024)
+                raise HTTPException(status_code=413, detail=f"Each photo must be under {limit_mb} MB")
             if not content:
                 raise HTTPException(status_code=400, detail="Uploaded file is empty")
             suffix = Path(upload.filename or "label.jpg").suffix or ".jpg"
@@ -81,7 +107,7 @@ def verify_label(
                 os.remove(path)
 
 
-@router.post("/verify/report.pdf", response_class=Response)
+@router.post("/verify/report.pdf", response_class=Response, dependencies=[Depends(rate_limit)])
 def verify_label_as_pdf(
     file: list[UploadFile] = File(..., description="One or more photos of the same product"),
     barcode: str | None = Form(None),
