@@ -99,7 +99,6 @@ function App() {
 
           <div>
             <h2>Smart Product Verification System</h2>
-            <span>AI FOOD INTELLIGENCE</span>
           </div>
         </div>
 
@@ -356,7 +355,6 @@ function App() {
           <div className="section-heading">
             <div>
               <h2>Smart Verification</h2>
-              <p>Understand your food with intelligent analysis.</p>
             </div>
           </div>
 
@@ -406,8 +404,7 @@ function App() {
         )}
 
         <footer className="footer">
-          <p>© 2026 Smart Product Verification System. AI-Powered Food Intelligence.</p>
-          <span>Eat Smart. Live Healthy.</span>
+          <p>© 2026 Smart Product Verification System.</p>
         </footer>
 
       </main>
