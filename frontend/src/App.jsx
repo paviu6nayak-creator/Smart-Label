@@ -8,7 +8,6 @@ import {
   FileCheck,
   Activity,
   ArrowRight,
-  Sparkles,
   ImagePlus,
   X,
   Menu,
@@ -189,18 +188,13 @@ function App() {
 
           <div className="hero-content">
 
-            <div className="welcome-tag">
-              <Sparkles size={15} />
-              {t("YOUR AI FOOD ASSISTANT")}
-            </div>
-
             <h1>
               {t("Know What's")}
               <span> {t("Inside.")}</span>
             </h1>
 
             <p>
-              {t("Discover what's really in your food. Scan barcodes, analyze product labels and verify nutritional information with intelligent AI technology.")}
+              {t("Scan barcodes and analyze product labels with intelligent AI technology.")}
             </p>
 
             <a href="#barcode" className="hero-button">
@@ -214,12 +208,6 @@ function App() {
             <div className="hero-circle">
               <div className="hero-leaf">
                 <Leaf size={95} />
-              </div>
-              <div className="floating-check">
-                <ShieldCheck size={30} />
-              </div>
-              <div className="floating-sparkle">
-                <Sparkles size={25} />
               </div>
             </div>
           </div>
@@ -238,17 +226,6 @@ function App() {
             <div>
               <h3>{t("Barcode")}</h3>
               <p>{t("Product Identification")}</p>
-            </div>
-          </div>
-
-          <div className="stat-card">
-            <div className="stat-icon blue">
-              <ImagePlus size={23} />
-            </div>
-
-            <div>
-              <h3>{t("OCR Analysis")}</h3>
-              <p>{t("Food Label Extraction")}</p>
             </div>
           </div>
 

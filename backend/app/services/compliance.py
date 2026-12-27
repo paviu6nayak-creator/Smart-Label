@@ -133,6 +133,39 @@ def check_compliance(
         after = re.match(rf"\s*(?:/|per\s+){unit}\b", printed[found.end() :], re.IGNORECASE)
         return after.group(0).rstrip() if after else ""
 
+    # --- Country of origin and storage: show only the answer, not the text around it ---
+    def country_name() -> str:
+        found = re.search(
+            r"(?:country\s*of\s*origin(?:\s*is)?|\bmade\s*in|\bproduct\s*of)\b\s*[:\-]?\s*(?:the\s+)?", text
+        )
+        if not found:
+            return ""
+        rest = printed[found.end() :]
+        name = re.match(
+            r"(?:united\s+states(?:\s+of\s+america)?|united\s+kingdom|united\s+arab\s+emirates|sri\s+lanka"
+            r"|new\s+zealand|south\s+(?:africa|korea)|saudi\s+arabia|u\.?s\.?a\.?|u\.?k\.?|[a-z]{3,})",
+            rest,
+            re.IGNORECASE,
+        )
+        return name.group(0) if name else ""
+
+    def storage_text(pattern: str) -> str:
+        """The storage and usage sentences only."""
+        stop = r"\b(?:ingredients?|nutrition|mrp|m\.r\.p|net\s*(?:wt|weight|qty|quantity)|manufactured|marketed|mfg|mfd|packed\s*(?:by|on)|batch|fssai|best\s*before|expiry|use\s*by|customer|consumer|country\s*of|made\s*in|contains)\b"
+        sentences: list[str] = []
+        for i, row in enumerate(rows):
+            found = re.search(pattern, row, re.IGNORECASE)
+            if not found or any(row[found.start() :] in sentence for sentence in sentences):
+                continue
+            sentence = re.split(stop, row[found.start() :], flags=re.IGNORECASE)[0].strip()
+            # A sentence that runs on to the next line or two
+            for following in rows[i + 1 : i + 3]:
+                if "." in sentence or re.search(stop, following, re.IGNORECASE):
+                    break
+                sentence = f"{sentence} {following.strip()}"
+            sentences.append(re.split(r"\.(?:\s|$)", sentence)[0].strip(" :-,"))
+        return ". ".join(dict.fromkeys(sentences))
+
     # --- Name, ingredients, nutrition ---
     name = str((reference or {}).get("product_name") or "").strip().lower()
     name_found = len(name) >= 4 and fuzz.partial_ratio(name, text) >= 85 and len(text) >= len(name)
@@ -225,10 +258,11 @@ def check_compliance(
         r"|batch|lot\s*no|store\b|storage|energy|total\s*sugar|country\s*of|customer|consumer)"
         r"|\bm\.?r\.?p\b|\bfssai\b|nutrition(?:al)?\s*(?:information|facts)"
     )
+    heading = r"\b[il1|]ng(?:r|re)[a-z]{0,2}d[a-z]{0,3}nts?\b"
     ingredients = ""
     for i, row in enumerate(rows):
-        if re.search(r"\bingredients?\b", row, re.IGNORECASE):
-            block = [re.split(r"\bingredients?\b\s*[:\-]?\s*", row, maxsplit=1, flags=re.IGNORECASE)[1]]
+        if re.search(heading, row, re.IGNORECASE):
+            block = [re.split(heading + r"\s*[:\-]?\s*", row, maxsplit=1, flags=re.IGNORECASE)[1]]
             for following in rows[i + 1 : i + 30]:
                 if re.search(ingredients_end, following, re.IGNORECASE):
                     break
@@ -263,7 +297,7 @@ def check_compliance(
 
     fssai = {
         "food_name": _item(bool(printed_name), note=name_note, value=printed_name),
-        "ingredient_list": _item(has_ingredients, note="Descending order cannot be verified from a label.", value=ingredients),
+        "ingredient_list": _item(bool(ingredients) or has(heading), value=ingredients),
         "quid_percentage": _item(bool(quid), None, "Required only for key or emphasised ingredients.", value=read(r"(?:[a-z][a-z ]{2,30})?\(?\s*\d+(?:\.\d+)?\s*%\)?") if quid else ""),
         "nutrition_panel": _item(not missing_nutrients, note=f"Missing: {', '.join(missing_nutrients)}" if missing_nutrients else "", value=nutrition_rows),
         "veg_nonveg_symbol": _item(symbol is not None, note=symbol.replace("_", "-") if symbol else "Symbol not detected in the image.", value=symbol_text),
@@ -274,8 +308,8 @@ def check_compliance(
         "expiry_or_use_by_date": _item(expiry, note="'Best before' alone does not count.", value=pick(read(expiry_pattern), rf"(?:{period}|{_DATE})")),
         "allergen_contains_statement": _item(contains, bool(any_allergen or detected), "Must name every detected allergen. Sulphite level (10 mg/kg) cannot be measured from a label.", value=re.split(rf"\s+(?={next_heading})", read(r"(?<!may )(?<!not )\bcontains\b\s*:?\s*[^.;]{1,100}")[8:], flags=re.IGNORECASE)[0].strip(" :")),
         "batch_or_lot_number": _item(batch, value=pick(read(batch_pattern), r"[a-z0-9/-]*\d[a-z0-9/-]*$")),
-        "country_of_origin": _item(origin, imported, "Required on imported food.", value=read(origin_pattern, 20)),
-        "storage_or_usage_instructions": _item(storage, None, "Required where necessary.", value=read(storage_pattern, 60)),
+        "country_of_origin": _item(origin, imported, "Required on imported food.", value=country_name()),
+        "storage_or_usage_instructions": _item(storage, None, "Required where necessary.", value=storage_text(storage_pattern)),
         "additive_and_flavour_declaration": _item(uses_additives and additive_ok, uses_additives, "Needs functional class with INS number/name, and flavour category.", value=read(_ADDITIVE_MENTION, 30)),
         "statutory_warning": _item(warning, needs_warning, "The rectangular box is not checked.", value=read(warning_pattern, 60)),
     }

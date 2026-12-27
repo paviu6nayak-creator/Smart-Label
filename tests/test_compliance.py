@@ -124,3 +124,19 @@ def test_ingredient_value_lists_every_row():
     value = check_compliance(lines, extract_fields(lines))["fssai"]["ingredient_list"]["value"]
     assert "spice 9" in value and "salt" in value
     assert "Contains: Wheat" not in value and "Net Weight" not in value
+
+
+def test_country_storage_and_ingredients_show_only_their_own_text():
+    texts = [
+        "INGREDENTS: rice, salt",
+        "Store in a cool and dry place. Customer care 1800 123 456",
+        "Country of Origin: India Net Weight: 100 g",
+    ]
+    lines = [
+        {"text": text, "confidence": 0.99, "box": [[0, i * 40], [400, i * 40], [400, i * 40 + 20], [0, i * 40 + 20]]}
+        for i, text in enumerate(texts)
+    ]
+    fssai = check_compliance(lines, extract_fields(lines))["fssai"]
+    assert fssai["ingredient_list"]["value"].startswith("rice, salt")
+    assert fssai["storage_or_usage_instructions"]["value"] == "Store in a cool and dry place"
+    assert fssai["country_of_origin"]["value"] == "India"

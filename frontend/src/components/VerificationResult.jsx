@@ -10,7 +10,7 @@ const OVERALL = {
 
 // Parameters shown without the explanatory notes under them
 const NO_NOTES = new Set([
-  "food_name", "unit_sale_price", "fssai", "allergen_contains_statement", "manufacture_date",
+  "food_name", "unit_sale_price", "manufacturer_details", "fssai", "allergen_contains_statement", "manufacture_date",
   "ingredient_list", "country_of_origin", "quid_percentage", "storage_or_usage_instructions",
   "consumer_care_details", "additive_and_flavour_declaration", "statutory_warning",
 ]);
@@ -92,11 +92,7 @@ function ParameterBox({ row, t }) {
         <h4>{t(row.heading)}</h4>
         <span className={`badge ${row.detected ? "pass" : "fail"}`}>{t(row.detected ? "Detected" : "Not Detected")}</span>
       </div>
-      {value && (
-        <p className="field-value">
-          {row.detected ? value : `${t("Partly read")} : ${value}`}
-        </p>
-      )}
+      {(!row.detected || value) && <p className="field-value">{row.detected ? value : "---"}</p>}
       {row.problems.map((problem) => (
         <strong className="field-problem" key={problem}>{problem}</strong>
       ))}

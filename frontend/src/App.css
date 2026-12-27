@@ -173,18 +173,6 @@
   max-width: 530px;
 }
 
-.welcome-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  background: #ffffff1c;
-  color: #b8edca;
-  padding: 9px 13px;
-  border-radius: 30px;
-  font-size: 10px;
-  letter-spacing: 1px;
-}
-
 .hero h1 {
   font-size: clamp(34px, 5vw, 53px);
   margin: 23px 0 14px;
@@ -236,30 +224,11 @@
   color: #b7eac6;
 }
 
-.floating-check,
-.floating-sparkle {
-  position: absolute;
-  background: white;
-  color: #23633e;
-  border-radius: 12px;
-  padding: 12px;
-}
-
-.floating-check {
-  right: -15px;
-  top: 10px;
-}
-
-.floating-sparkle {
-  left: -15px;
-  bottom: 10px;
-}
-
 /* STATS */
 
 .stats-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 18px;
   margin: 28px 0 45px;
 }
