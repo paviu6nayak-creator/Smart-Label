@@ -1,8 +1,11 @@
 
-"""Evaluate extraction on all manually labelled Indian food images.
+"""Evaluate extraction on all manually labelled Indian food products.
 
-Uses existing OCR cache files. Does not modify the dataset,
-answer key, tuning split, or independent test split.
+Uses existing OCR cache files. Supports multiple photos per product,
+separated by "|" in image_path.
+
+Does not modify the dataset, answer key, tuning split,
+or independent test split.
 """
 
 from __future__ import annotations
@@ -23,6 +26,7 @@ if str(ROOT) not in sys.path:
 
 from backend.app.services.extractor import extract_fields
 from backend.app.services.allergen_engine import map_tags_to_fssai
+from backend.app.services.compliance import combine_panels
 
 
 ANSWER_KEY = ROOT / "data" / "answer_key.csv"
@@ -240,6 +244,63 @@ def compare_field(
     return None, None
 
 
+def load_product_panels(
+    image_path: str,
+) -> tuple[list[list[dict[str, Any]]] | None, list[str]]:
+    """Load every photo cache for one product.
+
+    A product is evaluated only when every required photo has a
+    readable JSON cache containing a list of OCR line dictionaries.
+    """
+
+    image_paths = [
+        path.strip()
+        for path in image_path.split("|")
+        if path.strip()
+    ]
+
+    if not image_paths:
+        return None, [image_path]
+
+    panels: list[list[dict[str, Any]]] = []
+    missing: list[str] = []
+
+    for photo_path in image_paths:
+        cache_path = cache_path_for(photo_path)
+
+        if not cache_path.is_file():
+            missing.append(photo_path)
+            continue
+
+        try:
+            cache_data = json.loads(
+                cache_path.read_text(encoding="utf-8")
+            )
+        except (json.JSONDecodeError, OSError):
+            missing.append(photo_path)
+            continue
+
+        if not isinstance(cache_data, dict):
+            missing.append(photo_path)
+            continue
+
+        lines = cache_data.get("lines")
+
+        if (
+            not isinstance(lines, list)
+            or any(not isinstance(line, dict) for line in lines)
+        ):
+            missing.append(photo_path)
+            continue
+
+        panels.append(lines)
+
+    if missing:
+        return None, missing
+
+    return panels, []
+
+
 def main() -> None:
     answer_rows = read_csv(ANSWER_KEY)
 
@@ -261,32 +322,26 @@ def main() -> None:
     mismatches: list[dict[str, Any]] = []
     unscorable: list[dict[str, Any]] = []
 
-    processed = 0
+    processed_products = 0
+    processed_photos = 0
 
     for row in rows:
         image_path = row["image_path"]
-        cache_path = cache_path_for(image_path)
 
-        if not cache_path.exists():
-            missing_cache.append(image_path)
+        panels, missing = load_product_panels(image_path)
+
+        if panels is None:
+            missing_cache.extend(missing)
             continue
 
-        try:
-            cache_data = json.loads(
-                cache_path.read_text(encoding="utf-8")
-            )
-        except (json.JSONDecodeError, OSError):
-            missing_cache.append(image_path)
-            continue
+        # Combine OCR lines from all photos of this product.
+        combined_lines = combine_panels(panels)
 
-        lines = cache_data.get("lines", [])
+        # Extract the product once using all available photo evidence.
+        extracted = extract_fields(combined_lines)
 
-        if not isinstance(lines, list):
-            missing_cache.append(image_path)
-            continue
-
-        extracted = extract_fields(lines)
-        processed += 1
+        processed_products += 1
+        processed_photos += len(panels)
 
         quality = extracted.get("ocr_quality", "unknown")
         quality_counts[str(quality)] += 1
@@ -336,12 +391,19 @@ def main() -> None:
         "# Smart Label Indian Label Evaluation",
         "",
         f"- Indian labelled records found: {len(rows)}",
-        f"- Images successfully evaluated: {processed}",
-        f"- Missing or unreadable OCR caches: {len(missing_cache)}",
+        f"- Products successfully evaluated: {processed_products}",
+        f"- Photos included in evaluation: {processed_photos}",
+        f"- Products skipped due to missing or unreadable OCR caches: "
+        f"{len(set(missing_cache))}",
+        f"- Missing or unreadable photo paths: {len(missing_cache)}",
         f"- OCR quality counts: {dict(quality_counts)}",
         "",
         "This is a development evaluation on manually labelled Indian "
         "records. It is not an independent test-set accuracy score.",
+        "",
+        "Each product is evaluated once using the combined OCR lines "
+        "from all its photos. Products with incomplete photo caches "
+        "are skipped.",
         "",
         "## Field results",
         "",
