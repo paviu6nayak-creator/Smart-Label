@@ -7,6 +7,7 @@ Font size, placement, contrast and the factual accuracy of a declaration are not
 
 from __future__ import annotations
 
+import logging
 import re
 from typing import Any
 
@@ -16,6 +17,10 @@ from rapidfuzz import fuzz
 
 from backend.app.services.allergen_engine import map_text_to_fssai
 from backend.app.services.extractor import extract_ingredient_list, group_ocr_into_rows
+from backend.app.services.logo_detector import detect_logos, licence_near_logo
+from backend.app.services.ocr import load_for_ocr
+
+logger = logging.getLogger(__name__)
 
 _MONTH = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*"
 _DATE = (
@@ -357,10 +362,38 @@ def check_compliance(
     return {"assessed": True, "note": "", "fssai": fssai, "legal_metrology": legal}
 
 
+# Vertical offset that keeps the OCR rows of different photos apart
+_PANEL_OFFSET = 100_000
+
+
+def _apply_logo_detector(checks: dict[str, Any], ocr_lines: list[dict[str, Any]], image_paths: list[str]) -> None:
+    """Mark the logo as present when the detector sees it, and take the licence number beside it."""
+    for index, path in enumerate(image_paths):
+        try:
+            image = load_for_ocr(path)
+            logos = detect_logos(image) if image is not None else []
+        except Exception:  # the text checks still stand if the detector fails
+            logger.warning("FSSAI logo detection failed", exc_info=True)
+            continue
+        if not logos:
+            continue
+        checks["fssai_logo"] = _item(True, note="Logo found in the photo.", value=checks["fssai_logo"]["value"])
+        if not checks["fssai_licence_number"]["present"]:
+            low, high = index * _PANEL_OFFSET, (index + 1) * _PANEL_OFFSET
+            panel = [
+                {**line, "box": [[x, y - low] for x, y in line["box"]]}
+                for line in ocr_lines
+                if line.get("box") and low <= line["box"][0][1] < high
+            ]
+            number = licence_near_logo(logos, panel)
+            if number:
+                checks["fssai_licence_number"] = _item(True, note="14 digits next to the FSSAI logo.", value=number)
+
+
 def combine_panels(panels: list[list[dict[str, Any]]]) -> list[dict[str, Any]]:
     """Join OCR lines from several photos of one product, keeping each photo's rows apart."""
     return [
-        {**line, "box": [[x, y + i * 100_000] for x, y in line.get("box") or []]}
+        {**line, "box": [[x, y + i * _PANEL_OFFSET] for x, y in line.get("box") or []]}
         for i, lines in enumerate(panels)
         for line in lines
     ]
@@ -380,4 +413,6 @@ def check_compliance_panels(
             for name, check in result[group].items():
                 if check["present"]:
                     merged[group][name] = check
+    if merged["assessed"]:
+        _apply_logo_detector(merged["fssai"], ocr_lines, image_paths)
     return merged

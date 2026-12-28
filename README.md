@@ -113,6 +113,19 @@ python src/eval/eval_compliance.py --data data/my_photos --labels tuning.csv
 
 Fix rules using `tuning.csv` only, and measure with `holdout.csv`.
 
+## FSSAI Logo Detector
+
+`backend/app/weights/fssai_logo.onnx` is a YOLOv8n model that finds the FSSAI logo in a photo. When the logo is found, a 14-digit number beside it (starting with 1 or 2) is reported as the licence number. Measured results and limits are in `reports/fssai_logo_evaluation.md`.
+
+To retrain (training images are not stored in this repository):
+
+```powershell
+pip install ultralytics onnx
+python src/fssai_logo/train.py --images "path/to/FSSAI DATASET" --negatives path/to/photos_without_logo
+```
+
+Ultralytics YOLOv8 and models trained with it are licensed AGPL-3.0.
+
 ## LLM Auto-Router Configuration
 
 - **Offline / CI default**: `LLM_PROVIDER=none`

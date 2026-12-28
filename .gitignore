@@ -27,6 +27,7 @@ data/my_photos/
 # Model weights
 models/
 *.onnx
+!backend/app/weights/fssai_logo.onnx
 *.pt
 *.pth
 *.pdparams
