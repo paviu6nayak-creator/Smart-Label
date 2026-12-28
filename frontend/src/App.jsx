@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 
 import LoginPage from "./components/LoginPage";
-import { useAuth } from "./context/AuthContext";
+import { useAuth } from "./context/authContext";
 import "./App.css";
 
 const RESULT_LABELS = {
@@ -57,97 +57,6 @@ function App() {
     localStorage.getItem("smartlabel_name") || ""
   );
 
-  const [authMode, setAuthMode] = useState("login");
-  const [authName, setAuthName] = useState("");
-  const [authEmail, setAuthEmail] = useState("");
-  const [authPassword, setAuthPassword] = useState("");
-  const [authMessage, setAuthMessage] = useState("");
-  const [authLoading, setAuthLoading] = useState(false);
-
-  const saveSession = (accessToken, name) => {
-    localStorage.setItem("smartlabel_token", accessToken);
-    localStorage.setItem("smartlabel_email", authEmail);
-    localStorage.setItem("smartlabel_name", name || "");
-
-    setToken(accessToken);
-    setUserEmail(authEmail);
-    setUserName(name || "");
-  };
-
-  // Login and Signup
-  const handleAuthentication = async (event) => {
-    event.preventDefault();
-
-    setAuthLoading(true);
-    setAuthMessage("");
-
-    try {
-      const endpoint =
-        authMode === "login" ? "login" : "signup";
-
-      const payload = {
-        email: authEmail,
-        password: authPassword,
-      };
-
-      if (authMode === "signup") {
-        payload.name = authName;
-      }
-
-      const response = await axios.post(
-        `http://127.0.0.1:8000/auth/${endpoint}`,
-        payload
-      );
-
-      if (authMode === "signup") {
-        // Enter straight into the dashboard: log in right after signing up
-        const loginResponse = await axios.post(
-          "http://127.0.0.1:8000/auth/login",
-          {
-            email: authEmail,
-            password: authPassword,
-          }
-        );
-
-        saveSession(
-          loginResponse.data.access_token,
-          loginResponse.data.name || authName
-        );
-      } else {
-        saveSession(response.data.access_token, response.data.name || "");
-      }
-    } catch (error) {
-      const detail = error.response?.data?.detail || "";
-
-      // Existing account + correct password on the sign-up page: log in
-      if (authMode === "signup" && detail.includes("already registered")) {
-        try {
-          const loginResponse = await axios.post(
-            "http://127.0.0.1:8000/auth/login",
-            {
-              email: authEmail,
-              password: authPassword,
-            }
-          );
-
-          saveSession(
-            loginResponse.data.access_token,
-            loginResponse.data.name || authName
-          );
-          return;
-        } catch {
-          // Wrong password for that account: show the registered message.
-        }
-      }
-
-      setAuthMessage(
-        detail || "Authentication failed. Please try again."
-      );
-    } finally {
-      setAuthLoading(false);
-    }
-  };
-
   // Logout
   const handleLogout = () => {
     localStorage.removeItem("smartlabel_token");
@@ -158,9 +67,6 @@ function App() {
     setUserEmail("");
     setUserName("");
     setShowProfile(false);
-    setAuthEmail("");
-    setAuthPassword("");
-    setAuthMessage("");
     signOutAuth();
   };
 
@@ -474,36 +380,6 @@ const handleDownloadPDF = async () => {
           <div>
             <h2>Smart Label</h2>
             <span>AI FOOD INTELLIGENCE</span>
-          </div>
-
-          <div className="user-session-pill">
-            {user ? (
-              <>
-                <span className="user-initials" aria-hidden="true">{user.initials}</span>
-                <span className="user-meta">
-                  <strong className="user-name">{user.name}</strong>
-                  <small className="user-role">{user.role}</small>
-                </span>
-                <button
-                  type="button"
-                  className="session-switch-btn"
-                  onClick={() => {
-                    signOut();
-                    navigate("/login");
-                  }}
-                >
-                  Sign out / Switch account
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                className="session-switch-btn"
-                onClick={() => navigate("/login")}
-              >
-                Sign in
-              </button>
-            )}
           </div>
         </div>
 

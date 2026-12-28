@@ -1,9 +1,8 @@
-import { createContext, useContext, useState } from "react";
+import { useState } from "react";
+import { AuthContext } from "./authContext";
 
 const STORAGE_KEY = "smart_label_auth_session";
 const DEFAULT_ROLE = "Inspector";
-
-const AuthContext = createContext(null);
 
 function makeInitials(name, email) {
   const source = (name || email || "SL").trim();
@@ -122,12 +121,4 @@ export function AuthProvider({ children }) {
       {children}
     </AuthContext.Provider>
   );
-}
-
-export function useAuth() {
-  const ctx = useContext(AuthContext);
-  if (!ctx) {
-    throw new Error("useAuth must be used inside AuthProvider");
-  }
-  return ctx;
 }
