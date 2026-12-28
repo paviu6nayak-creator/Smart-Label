@@ -1,33 +1,35 @@
-
-import { useState } from "react";
-import axios from "axios";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import {
   ScanBarcode,
-  Upload,
   ShieldCheck,
   Leaf,
   Search,
   FileCheck,
   Activity,
   ArrowRight,
-  CheckCircle,
-  Sparkles,
-  ImagePlus,
   X,
-  Menu,
+  Languages,
   User
 } from "lucide-react";
 
+import { api, errorMessage } from "./api";
+import FlowLines from "./components/FlowLines";
+import BarcodeScanner from "./components/BarcodeScanner";
+import LabelUpload from "./components/LabelUpload";
+import ProductResult from "./components/ProductResult";
 import LoginPage from "./components/LoginPage";
+import ProfilePage from "./components/ProfilePage";
 import { useAuth } from "./context/authContext";
+import { LANGUAGES, LanguageContext, savedLanguage, saveLanguage, translator } from "./i18n";
 import "./App.css";
 
-const RESULT_LABELS = {
-  PASS: "Passed",
-  FAIL_OR_ALERT: "Needs attention",
-  INCOMPLETE: "Incomplete",
-  LOW_CONFIDENCE_RETAKE: "Photo too unclear",
-};
+const NAV = [
+  ["home", "Dashboard"],
+  ["barcode", "Barcode Scanner"],
+  ["upload", "Upload Label"],
+  ["results", "Verification"],
+];
 
 // Built-in account seeded by the backend (see backend/app/routers/auth.py)
 const SEEDED_EMAIL = "keerthankrishnasherigar@gmail.com";
@@ -41,476 +43,247 @@ function readScans() {
   }
 }
 
-function App() {
-  const { signOut: signOutAuth } = useAuth();
-
-  // Authentication states
-  const [token, setToken] = useState(
-    localStorage.getItem("smartlabel_token") || ""
-  );
-
-  const [userEmail, setUserEmail] = useState(
-    localStorage.getItem("smartlabel_email") || ""
-  );
-
-  const [userName, setUserName] = useState(
-    localStorage.getItem("smartlabel_name") || ""
-  );
-
-  // Logout
-  const handleLogout = () => {
-    localStorage.removeItem("smartlabel_token");
-    localStorage.removeItem("smartlabel_email");
-    localStorage.removeItem("smartlabel_name");
-
-    setToken("");
-    setUserEmail("");
-    setUserName("");
-    setShowProfile(false);
-    signOutAuth();
+function Dashboard({ userEmail, displayName, onLogout }) {
+  const [language, setLanguage] = useState(savedLanguage);
+  const t = translator(language);
+  const changeLanguage = (code) => {
+    saveLanguage(code);
+    setLanguage(code);
   };
-
   const [barcode, setBarcode] = useState("");
-  const [selectedFile, setSelectedFile] = useState(null);
-  const [preview, setPreview] = useState("");
+  const [detectedBarcode, setDetectedBarcode] = useState("");
   const [message, setMessage] = useState("");
-  const [menuOpen, setMenuOpen] = useState(false);
-
   const [product, setProduct] = useState(null);
   const [isSearching, setIsSearching] = useState(false);
-
-  const [verificationResult, setVerificationResult] = useState(null);
-  const [isAnalyzing, setIsAnalyzing] = useState(false);
-
-  // Profile page and this user's scanned products
+  const [online, setOnline] = useState(null);
+  const [hasResult, setHasResult] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
   const [scans, setScans] = useState(readScans);
+  const [currentLink, setActiveLink] = useState("home");
+  // Verification only exists once a label has been analyzed
+  const links = NAV.filter(([id]) => id !== "results" || hasResult);
+  const activeLink = links.some(([id]) => id === currentLink) ? currentLink : "upload";
+  const [pill, setPill] = useState({ width: 0, left: 0 });
+  const navRef = useRef(null);
 
-  const handleFileChange = (event) => {
-    const file = event.target.files[0];
+  // Slide the highlight under the current link
+  useLayoutEffect(() => {
+    const place = () => {
+      const link = navRef.current.querySelector(".active");
+      setPill({ width: link.offsetWidth, left: link.offsetLeft, top: link.offsetTop });
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    navRef.current.querySelectorAll("a").forEach((link) => observer.observe(link));
+    return () => observer.disconnect();
+  }, [activeLink, hasResult]);
 
-    if (file) {
-      if (!file.type.startsWith("image/")) {
-        setMessage("Please select a valid image.");
-        return;
-      }
-
-      setSelectedFile(file);
-      setPreview(URL.createObjectURL(file));
-      setMessage("");
-    }
-  };
-
-const handleBarcodeSubmit = async (event) => {
-  event.preventDefault();
-
-  const cleanBarcode = barcode.trim();
-
-  if (!cleanBarcode) {
-    setMessage("Please enter a product barcode.");
-    return;
-  }
-
-  setIsSearching(true);
-  setProduct(null);
-  setMessage("");
-
-  try {
-    const response = await axios.get(
-      `http://127.0.0.1:8000/product/${encodeURIComponent(cleanBarcode)}`
-    );
-
-    const data = response.data;
-
-    if (data.status === "found") {
-      setProduct(data);
-      setMessage("");
-    } else {
-      setMessage(
-        data.error || "Product not found. Please check the barcode."
-      );
-    }
-  } catch (error) {
-    console.error("Barcode search error:", error);
-
-    setMessage(
-      "Unable to connect to the backend. Please check whether the Python server is running."
-    );
-  } finally {
-    setIsSearching(false);
-  }
-};
+  // Follow the reader down the page
+  useEffect(() => {
+    const spy = () => {
+      const passed = NAV.filter(([id]) => {
+        const target = document.getElementById(id);
+        return target && target.getBoundingClientRect().top < 200;
+      });
+      setActiveLink(passed.length ? passed[passed.length - 1][0] : "home");
+    };
+    window.addEventListener("scroll", spy, { passive: true });
+    return () => window.removeEventListener("scroll", spy);
+  }, []);
 
   // Remember every analyzed label under the signed-in user's email
-  const recordScan = (entry) => {
+  const recordScan = (data, barcodeUsed) => {
     if (!userEmail) return;
-
-    const withDate = { ...entry, scannedAt: new Date().toISOString() };
+    const compliance = data?.compliance || {};
+    const printedName =
+      compliance.fssai?.food_name?.value || compliance.legal_metrology?.food_name?.value;
+    const entry = {
+      name:
+        (typeof printedName === "string" && printedName.trim()) ||
+        data?.extracted?.food_name ||
+        "Unknown product",
+      barcode: data?.barcode || data?.extracted?.barcode || barcodeUsed,
+      status: data?.validation?.overall_status || "",
+      scannedAt: new Date().toISOString(),
+    };
 
     setScans((previous) => {
-      const next = {
-        ...previous,
-        [userEmail]: [withDate, ...(previous[userEmail] || [])],
-      };
-
+      const next = { ...previous, [userEmail]: [entry, ...(previous[userEmail] || [])] };
       try {
         localStorage.setItem("smartlabel_scans", JSON.stringify(next));
       } catch {
         // Storage unavailable; scans still show for this visit.
       }
-
       return next;
     });
   };
 
-  const handleUpload = async () => {
-  if (!selectedFile) {
-    setMessage("Please upload a food label image first.");
-    return;
-  }
-
-  setIsAnalyzing(true);
-  setVerificationResult(null);
-  setMessage("");
-
-  try {
-    const formData = new FormData();
-
-    formData.append("file", selectedFile);
-
-    if (barcode.trim()) {
-      formData.append("barcode", barcode.trim());
-    }
-
-    const response = await axios.post(
-      "http://127.0.0.1:8000/verify",
-      formData
-    );
-
-    const data = response.data;
-    setVerificationResult(data);
-
-    const compliance = data?.compliance || {};
-    const printedName =
-      compliance.fssai?.food_name?.value ||
-      compliance.legal_metrology?.food_name?.value;
-    recordScan({
-      name:
-        (typeof printedName === "string" && printedName.trim()) ||
-        data?.extracted?.food_name ||
-        "Unknown product",
-      barcode: data?.barcode || barcode.trim(),
-      status: data?.validation?.overall_status || "",
+  const goTo = (event, id) => {
+    setShowProfile(false);
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!document.startViewTransition || still) return; // the link scrolls normally
+    event.preventDefault();
+    document.startViewTransition(() => {
+      flushSync(() => {
+        setActiveLink(id);
+        setShowProfile(false);
+      });
+      document.getElementById(id).scrollIntoView({ behavior: "instant" });
+      window.history.replaceState(null, "", `#${id}`);
     });
-
-    setMessage("Food label analysis completed successfully!");
-
-  } catch (error) {
-    console.error("Label verification error:", error);
-
-    setMessage(
-      error.response?.data?.detail ||
-      "Unable to analyze the food label. Please try again."
-    );
-
-  } finally {
-    setIsAnalyzing(false);
-  }
-};
-
-const handleDownloadPDF = async () => {
-  if (!selectedFile) {
-    setMessage("Please upload the product label again to generate its PDF report.");
-    return;
-  }
-
-  try {
-    const formData = new FormData();
-
-    formData.append("file", selectedFile);
-
-    if (barcode.trim()) {
-      formData.append("barcode", barcode.trim());
-    }
-
-    const response = await axios.post(
-      "http://127.0.0.1:8000/verify/report.pdf",
-      formData,
-      {
-        responseType: "blob",
-      }
-    );
-
-    const pdfBlob = new Blob([response.data], {
-      type: "application/pdf",
-    });
-
-    const downloadUrl = window.URL.createObjectURL(pdfBlob);
-    const link = document.createElement("a");
-
-    link.href = downloadUrl;
-    link.download = "Smart_Label_Verification_Report.pdf";
-
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-
-    window.URL.revokeObjectURL(downloadUrl);
-
-    setMessage("PDF report downloaded successfully!");
-
-  } catch (error) {
-    console.error("PDF download error:", error);
-    setMessage("Unable to generate PDF report. Please try again.");
-  }
-};
-
-  const removeImage = () => {
-    if (preview) URL.revokeObjectURL(preview);
-
-    setPreview("");
-    setSelectedFile(null);
-    setMessage("");
   };
 
+  useEffect(() => {
+    const check = () =>
+      api
+        .get("/health", { timeout: 5000 })
+        .then(() => setOnline(true))
+        .catch(() => setOnline(false));
+    check();
+    const timer = setInterval(check, 15000);
+    return () => clearInterval(timer);
+  }, []);
 
-  const userScans = userEmail ? scans[userEmail] || [] : [];
-  const displayName =
-    userName ||
-    (userEmail === SEEDED_EMAIL ? SEEDED_NAME : userEmail.split("@")[0]);
+  const searchProduct = async (code) => {
+    const cleanBarcode = code.trim();
 
-  // Show Login / Signup before opening dashboard
-  if (!token) {
-    return (
-      <LoginPage
-        onSuccess={(u) => {
-          const mail = u?.email || "inspector@smartlabel.in";
-          const nm = u?.name || "Inspector";
-          localStorage.setItem("smartlabel_token", "inspector-session");
-          localStorage.setItem("smartlabel_email", mail);
-          localStorage.setItem("smartlabel_name", nm);
-          setToken("inspector-session");
-          setUserEmail(mail);
-          setUserName(nm);
-        }}
-      />
-    );
-  }
+    if (!cleanBarcode) {
+      setMessage(t("Please enter a product barcode."));
+      return;
+    }
 
-  if (showProfile) {
-    return (
-      <div className="app">
-        <main className="main-content profile-main">
-          <section className="profile-page">
+    setIsSearching(true);
+    setProduct(null);
+    setMessage("");
 
-            <button
-              type="button"
-              className="profile-open-button profile-back"
-              onClick={() => setShowProfile(false)}
-            >
-              Back to dashboard
-            </button>
+    try {
+      const { data } = await api.get(`/product/${encodeURIComponent(cleanBarcode)}`);
 
-            <h2>Profile</h2>
+      if (data.status === "found") {
+        setProduct(data);
+      } else {
+        setMessage(data.error || "Product not found. Please check the barcode.");
+      }
+    } catch (error) {
+      setMessage(await errorMessage(error, "Unable to search for this barcode."));
+    } finally {
+      setIsSearching(false);
+    }
+  };
 
-            <div className="profile-card">
-              <div className="profile-avatar" aria-hidden="true">
-                {displayName.trim().charAt(0).toUpperCase()}
-              </div>
-              <h3>{displayName}</h3>
-              <p>{userEmail}</p>
-              <button
-                type="button"
-                className="logout-button profile-logout"
-                onClick={handleLogout}
-              >
-                Logout
-              </button>
-            </div>
+  const handleBarcodeChange = (value) => {
+    setBarcode(value);
+    // Typing is not a detection. Clear the detected value until the camera or
+    // photo scanner finds a barcode.
+    setDetectedBarcode("");
+    setProduct(null);
+  };
 
-            <div className="scanned-products">
-              <h3>Products you scanned</h3>
-              {userScans.length ? (
-                <div className="scan-table-wrap">
-                  <table className="scan-table">
-                    <thead>
-                      <tr>
-                        <th scope="col">Product</th>
-                        <th scope="col">Barcode</th>
-                        <th scope="col">Result</th>
-                        <th scope="col">Date</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {userScans.map((item, index) => (
-                        <tr key={`${item.scannedAt}-${index}`}>
-                          <td>{item.name}</td>
-                          <td>{item.barcode || "---"}</td>
-                          <td>{item.status ? RESULT_LABELS[item.status] || item.status : "---"}</td>
-                          <td>{new Date(item.scannedAt).toLocaleString()}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : (
-                <p>No products scanned yet.</p>
-              )}
-            </div>
+  const handleBarcodeSubmit = (event) => {
+    event.preventDefault();
+    const cleanBarcode = barcode.trim();
+    if (!cleanBarcode) {
+      setMessage(t("Please enter a product barcode."));
+      return;
+    }
+    searchProduct(cleanBarcode);
+  };
 
-          </section>
-        </main>
-      </div>
-    );
-  }
+  const handleScanned = (code) => {
+    const cleanBarcode = code.trim();
+    if (!cleanBarcode) return;
+    setBarcode(cleanBarcode);
+    setDetectedBarcode(cleanBarcode);
+    searchProduct(cleanBarcode);
+  };
 
   return (
+    <LanguageContext.Provider value={language}>
     <div className="app">
 
+      <header className="header">
+        <a className="brand" href="#home" onClick={(e) => goTo(e, "home")}>
+          <Leaf size={32} />
+          Smart Product Verification System
+        </a>
 
-      {/* SIDEBAR */}
-
-      <aside className={`sidebar ${menuOpen ? "sidebar-open" : ""}`}>
-
-        <div className="brand">
-          <div className="brand-icon">
-            <Leaf size={25} />
-          </div>
-
-          <div>
-            <h2>Smart Label</h2>
-            <span>AI FOOD INTELLIGENCE</span>
-          </div>
-        </div>
-
-        <div className="nav-heading">MENU</div>
-
-        <nav className="navigation">
-          <a href="#home" className="nav-item active">
-            <Activity size={19} />
-            Dashboard
-          </a>
-
-          <a href="#barcode" className="nav-item">
-            <ScanBarcode size={19} />
-            Barcode Scanner
-          </a>
-
-          <a href="#upload" className="nav-item">
-            <Upload size={19} />
-            Upload Label
-          </a>
-
-          <a href="#features" className="nav-item">
-            <FileCheck size={19} />
-            Verification
-          </a>
+        <nav className="navigation" ref={navRef}>
+          <span className="nav-pill" style={{ width: pill.width, transform: `translate(${pill.left}px, ${pill.top || 0}px)` }} />
+          {links.map(([id, label]) => (
+            <a
+              key={id}
+              href={`#${id}`}
+              className={`nav-item ${activeLink === id ? "active" : ""}`}
+              aria-current={activeLink === id ? "location" : undefined}
+              onClick={(e) => goTo(e, id)}
+            >
+              {t(label)}
+            </a>
+          ))}
         </nav>
 
-        <div className="sidebar-bottom">
-          <div className="help-card">
-            <ShieldCheck size={25} />
+        <div className="header-tools">
+          <label className="language-picker">
+            <span className="visually-hidden">{t("Language")}</span>
+            <select value={language} onChange={(e) => changeLanguage(e.target.value)}>
+              {LANGUAGES.map(([code, name]) => (
+                <option key={code} value={code}>{name}</option>
+              ))}
+            </select>
+          </label>
 
-            <h4>Eat Smart. Stay Safe.</h4>
-
-            <p>
-              Make informed food choices with
-              AI-powered label intelligence.
-            </p>
+          <div className={`status ${online === false ? "offline" : ""}`} role="status">
+            <span className="status-dot"></span>
+            <span>{t(online === null ? "Checking..." : online ? "System Ready" : "Server Offline")}</span>
           </div>
-
-          <p className="sidebar-footer">
-            SMART LABEL © 2026
-          </p>
-        </div>
-
-      </aside>
-
-      {/* MAIN CONTENT */}
-
-      <main className="main-content" id="home">
-
-        {/* TOP NAVBAR */}
-
-        <header className="topbar">
 
           <button
-            className="menu-button"
-            onClick={() => setMenuOpen(!menuOpen)}
+            type="button"
+            className="profile-button"
+            title={userEmail}
+            onClick={() => {
+              setShowProfile(true);
+              window.scrollTo({ top: 0 });
+            }}
           >
-            <Menu size={23} />
+            <User size={18} />
+            <span>{t("Profile")}</span>
           </button>
 
-          <div className="breadcrumb">
-            Workspace <span>/</span> Dashboard
-          </div>
+          <button type="button" className="profile-button" onClick={onLogout}>
+            {t("Log out")}
+          </button>
+        </div>
+      </header>
 
-          
-<div className="topbar-right">
-  <span className="status-dot"></span>
-  <span>{userEmail}</span>
+      {showProfile && (
+        <ProfilePage
+          name={displayName}
+          email={userEmail}
+          scans={scans[userEmail] || []}
+          onBack={() => setShowProfile(false)}
+          onLogout={onLogout}
+        />
+      )}
 
-  <button
-    type="button"
-    onClick={() => setShowProfile(true)}
-    className="profile-open-button"
-  >
-    <User size={16} /> Profile
-  </button>
-
-  <button
-    onClick={handleLogout}
-    className="logout-button"
-  >
-    Logout
-  </button>
-</div>
-
-        </header>
+      {/* Hidden, not removed, so photos and results survive a visit to Profile */}
+      <main className="main-content" id="home" hidden={showProfile}>
+        <FlowLines />
 
         {/* HERO SECTION */}
 
         <section className="hero">
 
-          <div className="hero-content">
+          <h1>
+            {t("Know What's")} {t("Inside.")}
+          </h1>
 
-            <div className="welcome-tag">
-              <Sparkles size={15} />
-              YOUR AI FOOD ASSISTANT
-            </div>
+          <p>{t("Scan barcodes and analyze product labels with intelligent AI technology.")}</p>
 
-            <h1>
-              Know What's
-              <span> Inside.</span>
-            </h1>
-
-            <p>
-              Discover what's really in your food.
-              Scan barcodes, analyze product labels
-              and verify nutritional information
-              with intelligent AI technology.
-            </p>
-
-            <a href="#barcode" className="hero-button">
-              Get Started
-              <ArrowRight size={18} />
-            </a>
-
-          </div>
-
-          <div className="hero-visual">
-            <div className="hero-circle">
-              <div className="hero-leaf">
-                <Leaf size={95} />
-              </div>
-              <div className="floating-check">
-                <ShieldCheck size={30} />
-              </div>
-              <div className="floating-sparkle">
-                <Sparkles size={25} />
-              </div>
-            </div>
-          </div>
+          <a href="#scan" className="hero-button" onClick={(e) => goTo(e, "scan")}>
+            {t("Get Started")}
+            <ArrowRight size={16} />
+          </a>
 
         </section>
 
@@ -519,335 +292,100 @@ const handleDownloadPDF = async () => {
         <section className="stats-grid">
 
           <div className="stat-card">
-            <div className="stat-icon green">
-              <ScanBarcode size={23} />
-            </div>
+            <ScanBarcode size={32} />
 
             <div>
-              <h3>Barcode</h3>
-              <p>Product Identification</p>
+              <h3>{t("Barcode")}</h3>
+              <p>{t("Product Identification")}</p>
             </div>
           </div>
 
           <div className="stat-card">
-            <div className="stat-icon blue">
-              <ImagePlus size={23} />
-            </div>
+            <ShieldCheck size={32} />
 
             <div>
-              <h3>OCR Analysis</h3>
-              <p>Food Label Extraction</p>
+              <h3>{t("AI Verification")}</h3>
+              <p>{t("Claim Consistency")}</p>
             </div>
           </div>
 
           <div className="stat-card">
-            <div className="stat-icon orange">
-              <ShieldCheck size={23} />
-            </div>
+            <Languages size={32} />
 
             <div>
-              <h3>AI Verification</h3>
-              <p>Claim Consistency</p>
+              <h3>{t("Multilingual")}</h3>
+              <p>{t("Works Across Languages")}</p>
             </div>
           </div>
 
         </section>
 
-        {/* BARCODE SECTION */}
+        {/* ONE FLOW: optional barcode scan followed by label analysis */}
 
-        <section className="section" id="barcode">
+        <section className="section" id="scan">
 
           <div className="section-heading">
             <div>
-              <span className="section-label">STEP 01</span>
-              <h2>Identify Your Product</h2>
-              <p>Enter the product barcode to get started.</p>
-            </div>
-
-            <div className="heading-icon">
-              <ScanBarcode size={26} />
+              <h2>{t("Scan & Analyze Food Label")}</h2>
+              <p>{t("Scan an optional barcode, then upload photos of the same product for verification.")}</p>
             </div>
           </div>
 
-          <div className="barcode-card">
+          <div className="scan-analyze-flow">
+            <div className="barcode-card scan-step" id="barcode">
+              <h3>{t("1. Scan barcode (optional)")}</h3>
+              <p>{t("Use the camera or a photo, or enter the code printed on the package.")}</p>
 
-            <div className="barcode-icon">
-              <ScanBarcode size={32} />
-            </div>
-
-            <div className="barcode-content">
-              <h3>Scan or Enter Barcode</h3>
-
-              <p>
-                Enter the barcode number printed
-                on your food product packaging.
-              </p>
-
-              <form
-                className="barcode-form"
-                onSubmit={handleBarcodeSubmit}
-              >
-
+              <form className="barcode-form" onSubmit={handleBarcodeSubmit}>
                 <div className="input-wrapper">
-                  <Search size={19} />
-
+                  <Search size={16} />
                   <input
                     type="text"
-                    placeholder="Enter barcode number..."
+                    placeholder={t("Enter barcode number...")}
+                    aria-label={t("Barcode number")}
+                    inputMode="numeric"
                     value={barcode}
-                    onChange={(e) => setBarcode(e.target.value)}
+                    onChange={(e) => handleBarcodeChange(e.target.value)}
                   />
                 </div>
-
-                <button
-  type="submit"
-  className="primary-button"
-  disabled={isSearching}
->
-  {isSearching ? "Searching..." : "Verify Product"}
-  <ArrowRight size={17} />
-</button>
-
-              </form>
-            </div>
-
-          </div>
-                  {/* PRODUCT RESULT */}
-
-          
-{product && (
-  <div className="product-result">
-
-    <h3>{product.product_name || "Product Found"}</h3>
-
-    <p>Brand: {product.brands || "Not available"}</p>
-
-    <p>
-      Quantity: {product.quantity ||
-        `${product.quantity_amount ?? ""} ${product.quantity_unit ?? ""}`.trim() ||
-        "Not available"}
-    </p>
-
-    <p>Barcode: {product.code || product.barcode || "Not available"}</p>
-
-    <p>Database Source: {product.source || "Not available"}</p>
-
-    <h4>Ingredients</h4>
-    <p>{product.ingredients_text || product.ingredients || "Not available"}</p>
-
-    <h4>Allergens</h4>
-    <p>
-      {Array.isArray(product.allergens)
-        ? product.allergens.join(", ") || "Not listed"
-        : product.allergens_tags || product.allergens || "Not listed"}
-    </p>
-
-    <h4>Nutrition per 100 g</h4>
-
-    <p>Energy: {product.nutrition_per_100g?.energy_kcal ?? product.energy_kcal ?? "—"} kcal</p>
-    <p>Sugar: {product.nutrition_per_100g?.sugars_g ?? product.sugars ?? "—"} g</p>
-    <p>Carbohydrates: {product.nutrition_per_100g?.carbohydrates_g ?? product.carbohydrates ?? "—"} g</p>
-    <p>Fat: {product.nutrition_per_100g?.fat_g ?? product.fat ?? "—"} g</p>
-    <p>Protein: {product.nutrition_per_100g?.protein_g ?? product.proteins ?? "—"} g</p>
-    <p>Sodium: {product.nutrition_per_100g?.sodium_g ?? product.sodium ?? "—"} g</p>
-
-  </div>
-)}
-
-        </section>
-
-        {/* IMAGE UPLOAD SECTION */}
-
-        <section className="section" id="upload">
-
-          <div className="section-heading">
-            <div>
-              <span className="section-label">STEP 02</span>
-              <h2>Analyze Food Label</h2>
-              <p>Upload a product label for intelligent analysis.</p>
-            </div>
-
-            <div className="heading-icon">
-              <ImagePlus size={26} />
-            </div>
-          </div>
-
-          <div className="upload-card">
-
-            <input
-              type="file"
-              accept="image/*"
-              id="label-upload"
-              hidden
-              onChange={handleFileChange}
-            />
-
-            {!preview ? (
-
-              <label
-                htmlFor="label-upload"
-                className="upload-area"
-              >
-
-                <div className="upload-icon">
-                  <Upload size={32} />
-                </div>
-
-                <h3>Upload Your Food Label</h3>
-
-                <p>
-                  Drag your image here or
-                  <span> browse files</span>
-                </p>
-
-                <small>PNG, JPG or JPEG supported</small>
-
-              </label>
-
-            ) : (
-
-              <div className="preview-area">
-
-                <img src={preview} alt="Food label preview" />
-
-                <div className="preview-info">
-                  <CheckCircle size={20} />
-                  <span>{selectedFile.name}</span>
-                </div>
-
-                <button
-                  className="remove-button"
-                  onClick={removeImage}
-                >
-                  <X size={18} />
-                  Remove image
+                <button type="submit" className="primary-button" disabled={isSearching}>
+                  {t(isSearching ? "Searching..." : "Verify Product")}
+                  <ArrowRight size={16} />
                 </button>
+              </form>
 
-              </div>
+              <BarcodeScanner onDetected={handleScanned} onMessage={setMessage} />
 
-            )}
-
-            <button
-  className="primary-button upload-button"
-  onClick={handleUpload}
-  disabled={isAnalyzing}
->
-  {isAnalyzing ? "Analyzing..." : "Analyze Label"}
-  <Sparkles size={17} />
-</button>
-
-          </div>
-          {/* VERIFICATION RESULTS */}
-
-          {verificationResult && (
-            <div className="verification-result">
-
-              <h3>Food Label Verification Results</h3>
-
-              <div className="verification-status">
-                Status: {verificationResult.validation?.overall_status}
-              </div>
-
-              <p>
-                OCR Lines Detected: {verificationResult.ocr_line_count}
-              </p>
-
-              <p>
-                Processing Route: {verificationResult.route || "Not available"}
-              </p>
-
-              <h4>Field Comparison</h4>
-
-              <div className="verification-fields">
-
-                {Object.entries(
-                  verificationResult.validation?.fields || {}
-                ).map(([field, details]) => (
-
-                  <div className="verification-field" key={field}>
-
-                    <h4>{field.replaceAll("_", " ")}</h4>
-
-                    <strong>Status: {details.status}</strong>
-
-                    <p>
-                      Label Value: {
-                        Array.isArray(details.ocr_value)
-                          ? details.ocr_value.join(", ")
-                          : details.ocr_value ?? "Not detected"
-                      }
-                    </p>
-
-                    <p>
-                      Reference Value: {
-                        Array.isArray(details.db_value)
-                          ? details.db_value.join(", ")
-                          : details.db_value ?? "Not available"
-                      }
-                    </p>
-
-                  </div>
-
-                ))}
-
-              </div>
-
-              {verificationResult.validation?.allergen_alerts?.length > 0 && (
-                <div className="allergen-alert">
-                  <h4>Critical Allergen Alerts</h4>
-
-                  {verificationResult.validation.allergen_alerts.map(
-                    (alert, index) => (
-                      <p key={index}>{alert}</p>
-                    )
-                  )}
-                </div>
+              {detectedBarcode && (
+                <p className="detected-barcode" role="status">
+                  {t("Barcode")}: <strong>{detectedBarcode}</strong>
+                </p>
               )}
-
-              {verificationResult.validation?.allergen_warnings?.length > 0 && (
-                <div className="allergen-warning">
-                  <h4>Allergen Warnings</h4>
-
-                  {verificationResult.validation.allergen_warnings.map(
-                    (warning, index) => (
-                      <p key={index}>{warning}</p>
-                    )
-                  )}
-                </div>
-              )}
-
-              <details>
-                <summary>View Complete Extracted Label Data</summary>
-
-                <pre>
-                  {JSON.stringify(
-                    verificationResult.extracted,
-                    null,
-                    2
-                  )}
-                </pre>
-              </details>
-<button
-  className="primary-button"
-  onClick={handleDownloadPDF}
-  style={{ marginTop: "20px" }}
->
-  <FileCheck size={18} />
-  Download Final PDF Report
-</button>
             </div>
-          )}
+
+            <div className="scan-step" id="upload">
+              <h3>{t("2. Analyze label photos")}</h3>
+              <LabelUpload
+                barcode={barcode}
+                detectedBarcode={detectedBarcode}
+                onMessage={setMessage}
+                onResult={setHasResult}
+                onAnalyzed={recordScan}
+              />
+            </div>
+          </div>
+
+          {product && <ProductResult product={product} barcode={detectedBarcode} />}
+
         </section>
 
         {/* FEATURES */}
 
-        <section className="section" id="features">
+        <section className="section">
 
           <div className="section-heading">
             <div>
-              <span className="section-label">STEP 03</span>
-              <h2>Smart Verification</h2>
-              <p>Understand your food with intelligent analysis.</p>
+              <h2>{t("Smart Verification")}</h2>
             </div>
           </div>
 
@@ -855,28 +393,25 @@ const handleDownloadPDF = async () => {
 
             <div className="feature-card">
               <ShieldCheck size={27} />
-              <h3>Label Verification</h3>
+              <h3>{t("Label Verification")}</h3>
               <p>
-                Check product information
-                and label claim consistency.
+                {t("Check product information and label claim consistency.")}
               </p>
             </div>
 
             <div className="feature-card">
               <Activity size={27} />
-              <h3>Nutrition Analysis</h3>
+              <h3>{t("Nutrition Analysis")}</h3>
               <p>
-                Understand nutritional values
-                and food composition.
+                {t("Understand nutritional values and food composition.")}
               </p>
             </div>
 
             <div className="feature-card">
               <FileCheck size={27} />
-              <h3>Detailed Reports</h3>
+              <h3>{t("Detailed Reports")}</h3>
               <p>
-                View product verification
-                and analysis reports.
+                {t("View product verification and analysis reports.")}
               </p>
             </div>
 
@@ -887,24 +422,62 @@ const handleDownloadPDF = async () => {
         {/* MESSAGE */}
 
         {message && (
-          <div className="message-box">
-            <span>{message}</span>
+          <div className="message-box" role="alert">
+            <span>{t(message)}</span>
 
-            <button onClick={() => setMessage("")}>
-              <X size={17} />
+            <button aria-label="Dismiss message" onClick={() => setMessage("")}>
+              <X size={16} />
             </button>
           </div>
         )}
 
         <footer className="footer">
-          <p>© 2026 Smart Label. AI-Powered Food Intelligence.</p>
-          <span>Eat Smart. Live Healthy.</span>
+          <p>
+            <strong>{t("Stay Safe.")}</strong> {t("Make informed choices with AI-powered label intelligence.")}
+          </p>
+          <p>© 2026 Smart Product Verification System.</p>
         </footer>
 
       </main>
 
     </div>
+    </LanguageContext.Provider>
   );
+}
+
+function App() {
+  const { signOut } = useAuth();
+  const [session, setSession] = useState(() => ({
+    token: localStorage.getItem("smartlabel_token") || "",
+    email: localStorage.getItem("smartlabel_email") || "",
+    name: localStorage.getItem("smartlabel_name") || "",
+  }));
+
+  const logIn = (user) => {
+    const email = user?.email || "inspector@smartlabel.in";
+    const name = user?.name || "Inspector";
+    localStorage.setItem("smartlabel_token", "inspector-session");
+    localStorage.setItem("smartlabel_email", email);
+    localStorage.setItem("smartlabel_name", name);
+    setSession({ token: "inspector-session", email, name });
+  };
+
+  const logOut = () => {
+    localStorage.removeItem("smartlabel_token");
+    localStorage.removeItem("smartlabel_email");
+    localStorage.removeItem("smartlabel_name");
+    setSession({ token: "", email: "", name: "" });
+    signOut();
+  };
+
+  // Show Login / Signup before opening the dashboard
+  if (!session.token) return <LoginPage onSuccess={logIn} />;
+
+  const displayName =
+    session.name ||
+    (session.email === SEEDED_EMAIL ? SEEDED_NAME : session.email.split("@")[0]);
+
+  return <Dashboard userEmail={session.email} displayName={displayName} onLogout={logOut} />;
 }
 
 export default App;

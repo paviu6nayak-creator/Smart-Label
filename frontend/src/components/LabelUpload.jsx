@@ -6,7 +6,7 @@ import VerificationResult from "./VerificationResult";
 const MAX_PHOTOS = 8;
 
 import { LanguageContext, textFor, useT } from "../i18n";
-function LabelUpload({ onMessage, onResult }) {
+function LabelUpload({ barcode = "", detectedBarcode = "", onMessage, onResult, onAnalyzed }) {
   const t = useT();
   const language = useContext(LanguageContext);
   const [photos, setPhotos] = useState([]);
@@ -57,10 +57,12 @@ function LabelUpload({ onMessage, onResult }) {
 
     const formData = new FormData();
     photos.forEach((photo) => formData.append("file", photo.file));
+    if (barcode.trim()) formData.append("barcode", barcode.trim());
 
     try {
       const response = await api.post("/verify", formData);
       setResult(response.data);
+      onAnalyzed?.(response.data, barcode.trim());
       onMessage(t("Food label analysis completed."));
     } catch (error) {
       onMessage(await errorMessage(error, "Unable to analyze the food label. Please try again."));
@@ -69,9 +71,9 @@ function LabelUpload({ onMessage, onResult }) {
     }
   };
 
-  // The barcode is read from the same label photos during analysis and shown
-  // just above the verification results. No separate barcode input is asked.
-  const resultBarcode = result?.barcode || result?.extracted?.barcode || "";
+  // A manually typed value is used for lookup, but is not called a detection in
+  // the results. Show a number only after scanner confirmation or OCR extraction.
+  const resultBarcode = detectedBarcode || result?.extracted?.barcode || "";
 
   const download = async () => {
     setIsDownloading(true);

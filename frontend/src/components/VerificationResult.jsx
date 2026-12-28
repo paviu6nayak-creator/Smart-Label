@@ -150,13 +150,15 @@ function VerificationResult({ result, barcode = "", onDownload, isDownloading })
 
   return (
     <div className="verification-result" id="results">
-      <h3>{t("Label Verification Results")}</h3>
+      <h3>{t("Food Label Verification Results")}</h3>
 
       <div className={`verification-status ${tone}`}>{t(summary)}</div>
 
-      <p className="detected-barcode" role="status">
-        {t("Barcode")}: <strong>{barcode || "---"}</strong>
-      </p>
+      {barcode && (
+        <p className="detected-barcode" role="status">
+          {t("Barcode")}: <strong>{barcode}</strong>
+        </p>
+      )}
 
       {result.unreadable_photos?.length > 0 && (
         <div className="allergen-warning">

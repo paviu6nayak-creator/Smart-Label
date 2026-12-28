@@ -8,6 +8,12 @@ export const LANGUAGES = [
 ];
 
 const hi = {
+  "Profile": "प्रोफ़ाइल",
+  "Log out": "लॉग आउट",
+  "Back to dashboard": "डैशबोर्ड पर वापस जाएँ",
+  "Products you scanned": "आपके स्कैन किए गए उत्पाद",
+  "No products scanned yet.": "अभी तक कोई उत्पाद स्कैन नहीं किया गया।",
+  "Date": "तारीख",
   "Dashboard": "डैशबोर्ड",
   "Scan & Analyze": "स्कैन और विश्लेषण",
   "Scan & Analyze Food Label": "खाद्य लेबल स्कैन और विश्लेषण",
@@ -141,6 +147,12 @@ const hi = {
 };
 
 const kn = {
+  "Profile": "ಪ್ರೊಫೈಲ್",
+  "Log out": "ಲಾಗ್ ಔಟ್",
+  "Back to dashboard": "ಡ್ಯಾಶ್‌ಬೋರ್ಡ್‌ಗೆ ಹಿಂತಿರುಗಿ",
+  "Products you scanned": "ನೀವು ಸ್ಕ್ಯಾನ್ ಮಾಡಿದ ಉತ್ಪನ್ನಗಳು",
+  "No products scanned yet.": "ಇನ್ನೂ ಯಾವುದೇ ಉತ್ಪನ್ನವನ್ನು ಸ್ಕ್ಯಾನ್ ಮಾಡಿಲ್ಲ.",
+  "Date": "ದಿನಾಂಕ",
   "Dashboard": "ಡ್ಯಾಶ್‌ಬೋರ್ಡ್",
   "Scan & Analyze": "ಸ್ಕ್ಯಾನ್ ಮತ್ತು ವಿಶ್ಲೇಷಣೆ",
   "Scan & Analyze Food Label": "ಆಹಾರ ಲೇಬಲ್ ಸ್ಕ್ಯಾನ್ ಮತ್ತು ವಿಶ್ಲೇಷಣೆ",
