@@ -806,3 +806,152 @@
     padding: 16px;
   }
 }
+
+/* ============================= */
+/* SMART LABEL AUTHENTICATION */
+/* ============================= */
+
+.auth-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 25px;
+  background: linear-gradient(135deg, #e9f8ef, #f4f8f5, #e3f3e9);
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 430px;
+  background: #ffffff;
+  padding: 42px;
+  border-radius: 22px;
+  box-shadow: 0 15px 50px rgba(25, 80, 48, 0.12);
+  text-align: center;
+}
+
+.auth-logo {
+  width: 65px;
+  height: 65px;
+  background: #e5f6eb;
+  color: #21834a;
+  border-radius: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 15px;
+}
+
+.auth-card > h1 {
+  color: #174d31;
+  font-size: 29px;
+  margin: 0;
+}
+
+.auth-subtitle {
+  color: #7b8b80;
+  font-size: 12px;
+  letter-spacing: 1.5px;
+  margin-top: 7px;
+  text-transform: uppercase;
+}
+
+.auth-card > h2 {
+  color: #1d3025;
+  font-size: 25px;
+  margin-top: 35px;
+  margin-bottom: 8px;
+}
+
+.auth-description {
+  color: #87928b;
+  font-size: 14px;
+  margin-bottom: 28px;
+}
+
+.auth-card form {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  gap: 11px;
+}
+
+.auth-card form label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #344b3c;
+}
+
+.auth-card form input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 14px 15px;
+  border: 1px solid #dce7df;
+  border-radius: 10px;
+  outline: none;
+  font-size: 14px;
+  margin-bottom: 9px;
+}
+
+.auth-card form input:focus {
+  border-color: #299653;
+  box-shadow: 0 0 0 3px rgba(41, 150, 83, 0.1);
+}
+
+.auth-submit {
+  background: #21834a;
+  color: white;
+  border: none;
+  padding: 15px;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  margin-top: 12px;
+}
+
+.auth-submit:hover {
+  background: #176b3a;
+}
+
+.auth-submit:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.auth-message {
+  color: #d04444;
+  font-size: 13px;
+  margin-top: 18px;
+}
+
+.auth-switch {
+  color: #7d8981;
+  font-size: 13px;
+  margin-top: 25px;
+}
+
+.auth-switch button {
+  border: none;
+  background: none;
+  color: #21834a;
+  font-weight: 700;
+  cursor: pointer;
+  margin-left: 5px;
+  font-size: 13px;
+}
+
+.logout-button {
+  background: #eaf5ed;
+  color: #21834a;
+  border: none;
+  padding: 9px 16px;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+  margin-left: 12px;
+}
+
+.logout-button:hover {
+  background: #d6eddd;
+}

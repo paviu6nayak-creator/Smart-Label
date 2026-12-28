@@ -20,6 +20,78 @@ import {
 import "./App.css";
 
 function App() {
+
+  // Authentication states
+  const [token, setToken] = useState(
+    localStorage.getItem("smartlabel_token") || ""
+  );
+
+  const [userEmail, setUserEmail] = useState(
+    localStorage.getItem("smartlabel_email") || ""
+  );
+
+  const [authMode, setAuthMode] = useState("login");
+  const [authEmail, setAuthEmail] = useState("");
+  const [authPassword, setAuthPassword] = useState("");
+  const [authMessage, setAuthMessage] = useState("");
+  const [authLoading, setAuthLoading] = useState(false);
+
+  // Login and Signup
+  const handleAuthentication = async (event) => {
+    event.preventDefault();
+
+    setAuthLoading(true);
+    setAuthMessage("");
+
+    try {
+      const endpoint =
+        authMode === "login" ? "login" : "signup";
+
+      const response = await axios.post(
+        `http://127.0.0.1:8000/auth/${endpoint}`,
+        {
+          email: authEmail,
+          password: authPassword,
+        }
+      );
+
+      if (authMode === "signup") {
+        setAuthMessage("Account created! Please login.");
+        setAuthMode("login");
+        setAuthPassword("");
+      } else {
+        localStorage.setItem(
+          "smartlabel_token",
+          response.data.access_token
+        );
+
+        localStorage.setItem("smartlabel_email", authEmail);
+
+        setToken(response.data.access_token);
+        setUserEmail(authEmail);
+      }
+    } catch (error) {
+      setAuthMessage(
+        error.response?.data?.detail ||
+        "Authentication failed. Please try again."
+      );
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  // Logout
+  const handleLogout = () => {
+    localStorage.removeItem("smartlabel_token");
+    localStorage.removeItem("smartlabel_email");
+
+    setToken("");
+    setUserEmail("");
+    setAuthEmail("");
+    setAuthPassword("");
+    setAuthMessage("");
+  };
+
   const [barcode, setBarcode] = useState("");
   const [selectedFile, setSelectedFile] = useState(null);
   const [preview, setPreview] = useState("");
@@ -127,6 +199,53 @@ const handleBarcodeSubmit = async (event) => {
   }
 };
 
+const handleDownloadPDF = async () => {
+  if (!selectedFile) {
+    setMessage("Please upload the product label again to generate its PDF report.");
+    return;
+  }
+
+  try {
+    const formData = new FormData();
+
+    formData.append("file", selectedFile);
+
+    if (barcode.trim()) {
+      formData.append("barcode", barcode.trim());
+    }
+
+    const response = await axios.post(
+      "http://127.0.0.1:8000/verify/report.pdf",
+      formData,
+      {
+        responseType: "blob",
+      }
+    );
+
+    const pdfBlob = new Blob([response.data], {
+      type: "application/pdf",
+    });
+
+    const downloadUrl = window.URL.createObjectURL(pdfBlob);
+    const link = document.createElement("a");
+
+    link.href = downloadUrl;
+    link.download = "Smart_Label_Verification_Report.pdf";
+
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    window.URL.revokeObjectURL(downloadUrl);
+
+    setMessage("PDF report downloaded successfully!");
+
+  } catch (error) {
+    console.error("PDF download error:", error);
+    setMessage("Unable to generate PDF report. Please try again.");
+  }
+};
+
   const removeImage = () => {
     if (preview) URL.revokeObjectURL(preview);
 
@@ -135,8 +254,99 @@ const handleBarcodeSubmit = async (event) => {
     setMessage("");
   };
 
+
+  // Show Login / Signup before opening dashboard
+  if (!token) {
+    return (
+      <div className="auth-page">
+        <div className="auth-card">
+
+          <div className="auth-logo">
+            <Leaf size={32} />
+          </div>
+
+          <h1>Smart Label</h1>
+          <p className="auth-subtitle">
+            AI-Powered Food Intelligence
+          </p>
+
+          <h2>
+            {authMode === "login"
+              ? "Welcome Back!"
+              : "Create Your Account"}
+          </h2>
+
+          <p className="auth-description">
+            {authMode === "login"
+              ? "Login to continue to your dashboard."
+              : "Sign up to get started with Smart Label."}
+          </p>
+
+          <form onSubmit={handleAuthentication}>
+
+            <label>Email Address</label>
+            <input
+              type="email"
+              placeholder="Enter your email"
+              value={authEmail}
+              onChange={(e) => setAuthEmail(e.target.value)}
+              required
+            />
+
+            <label>Password</label>
+            <input
+              type="password"
+              placeholder="Enter your password"
+              value={authPassword}
+              onChange={(e) => setAuthPassword(e.target.value)}
+              minLength={8}
+              required
+            />
+
+            <button
+              type="submit"
+              className="auth-submit"
+              disabled={authLoading}
+            >
+              {authLoading
+                ? "Please wait..."
+                : authMode === "login"
+                  ? "Login"
+                  : "Create Account"}
+            </button>
+
+          </form>
+
+          {authMessage && (
+            <p className="auth-message">{authMessage}</p>
+          )}
+
+          <p className="auth-switch">
+            {authMode === "login"
+              ? "Don't have an account?"
+              : "Already have an account?"}
+
+            <button
+              type="button"
+              onClick={() => {
+                setAuthMode(
+                  authMode === "login" ? "signup" : "login"
+                );
+                setAuthMessage("");
+              }}
+            >
+              {authMode === "login" ? "Sign Up" : "Login"}
+            </button>
+          </p>
+
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="app">
+
 
       {/* SIDEBAR */}
 
@@ -215,10 +425,18 @@ const handleBarcodeSubmit = async (event) => {
             Workspace <span>/</span> Dashboard
           </div>
 
-          <div className="topbar-right">
-            <span className="status-dot"></span>
-            <span>System Ready</span>
-          </div>
+          
+<div className="topbar-right">
+  <span className="status-dot"></span>
+  <span>{userEmail}</span>
+
+  <button
+    onClick={handleLogout}
+    className="logout-button"
+  >
+    Logout
+  </button>
+</div>
 
         </header>
 
@@ -581,7 +799,14 @@ const handleBarcodeSubmit = async (event) => {
                   )}
                 </pre>
               </details>
-
+<button
+  className="primary-button"
+  onClick={handleDownloadPDF}
+  style={{ marginTop: "20px" }}
+>
+  <FileCheck size={18} />
+  Download Final PDF Report
+</button>
             </div>
           )}
         </section>
