@@ -29,7 +29,7 @@ const RESULT_LABELS = {
 
 // Built-in account seeded by the backend (see backend/app/routers/auth.py)
 const SEEDED_EMAIL = "keerthankrishnasherigar@gmail.com";
-const SEEDED_NAME = "Keerthan-KS";
+const SEEDED_NAME = "Keerthan";
 
 function readScans() {
   try {
@@ -114,9 +114,31 @@ function App() {
         saveSession(response.data.access_token, response.data.name || "");
       }
     } catch (error) {
+      const detail = error.response?.data?.detail || "";
+
+      // Existing account + correct password on the sign-up page: log in
+      if (authMode === "signup" && detail.includes("already registered")) {
+        try {
+          const loginResponse = await axios.post(
+            "http://127.0.0.1:8000/auth/login",
+            {
+              email: authEmail,
+              password: authPassword,
+            }
+          );
+
+          saveSession(
+            loginResponse.data.access_token,
+            loginResponse.data.name || authName
+          );
+          return;
+        } catch {
+          // Wrong password for that account: show the registered message.
+        }
+      }
+
       setAuthMessage(
-        error.response?.data?.detail ||
-        "Authentication failed. Please try again."
+        detail || "Authentication failed. Please try again."
       );
     } finally {
       setAuthLoading(false);

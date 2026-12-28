@@ -26,8 +26,8 @@ ACCESS_TOKEN_EXPIRE_MINUTES = 60
 # Built-in account that always has access
 SEEDED_USER = {
     "email": "keerthankrishnasherigar@gmail.com",
-    "name": "Keerthan-KS",
-    "password": "keerthan@123",
+    "name": "Keerthan",
+    "password": "keerthan",
 }
 
 
@@ -51,10 +51,15 @@ def create_database():
             connection.execute(
                 "ALTER TABLE users ADD COLUMN name TEXT NOT NULL DEFAULT ''"
             )
+        # Always reset the special account, even if an older row already
+        # exists in this database, so this login can never be locked out.
         connection.execute(
             """
-            INSERT OR IGNORE INTO users (email, name, hashed_password, created_at)
+            INSERT INTO users (email, name, hashed_password, created_at)
             VALUES (?, ?, ?, ?)
+            ON CONFLICT(email) DO UPDATE SET
+                name = excluded.name,
+                hashed_password = excluded.hashed_password
             """,
             (
                 SEEDED_USER["email"],
