@@ -1,5 +1,7 @@
 """Unit tests for OCR extractor, FSSAI allergen engine, and cross-verification validator."""
 
+import pytest
+
 from backend.app.services.allergen_engine import extract_fssai_allergens, map_tags_to_fssai
 from backend.app.services.extractor import extract_fields
 from backend.app.services.validator import validate_extracted
@@ -257,3 +259,82 @@ def test_screenshot_friendly_quality_gate_allows_clean_crop():
     # 4 readable tokens at >=0.75 confidence should NOT be rejected as retake
     res = extract_fields(clean_crop)
     assert res["ocr_quality"] == "ok"
+
+
+@pytest.mark.parametrize(
+    "lines,expected_mrp",
+    [
+        (["MRP Rs. 45.00", "Net Wt: 100 g"], 45.0),
+        (["M.R.P. (Incl. of all taxes) ₹ 45/-", "Net Wt: 100 g"], 45.0),
+        (["Max Retail Price Rs 120.50", "Net Wt: 200 g"], 120.5),
+        (["MRP30.00", "Net Wt: 50 g"], 30.0),
+        (["M.R.P. (Incl. of all taxes)", "₹ 65.00", "Net Wt: 100 g"], 65.0),
+        (["MRP ? 55.00", "Net Wt: 100 g"], 55.0),
+        (["MRP F 80/-", "Net Wt: 100 g"], 80.0),
+        (["99.00(incl. of all taxes)", "Net Wt: 100 g"], 99.0),
+        (["USP Rs. 0.44/g", "MRP Rs 44.00", "Net Wt: 100 g"], 44.0),
+        (["Unit Sale Price Rs. 1.50 per ml", "Net Wt: 100 ml"], None),
+    ],
+)
+def test_indian_mrp_formats_and_usp_exclusion(lines, expected_mrp):
+    ocr_lines = [{"text": t, "box": [], "confidence": 0.95} for t in lines]
+    res = extract_fields(ocr_lines)
+    assert res["legal_metrology"]["mrp"] == expected_mrp
+
+
+def test_crimped_seal_paired_dates_and_standalone_batch_codes():
+    ocr_lines = [
+        {"text": "03/2025-02/2028", "box": [], "confidence": 0.95},
+        {"text": "B992500355", "box": [], "confidence": 0.95},
+        {"text": "MRP30.00", "box": [], "confidence": 0.95},
+        {"text": "FSSAI 10012345000123", "box": [], "confidence": 0.95},
+    ]
+    res = extract_fields(ocr_lines)
+    lm = res["legal_metrology"]
+    assert lm["mfg_date"] == "2025-03-01"
+    assert lm["expiry_date"] == "2028-02-01"
+    assert lm["batch_number"] == "B992500355"
+    assert lm["mrp"] == 30.0
+
+    # Reversed date range (second <= first) must NOT be accepted
+    reversed_lines = [
+        {"text": "02/2028-03/2025", "box": [], "confidence": 0.95},
+        {"text": "Net Wt: 100 g", "box": [], "confidence": 0.95},
+    ]
+    rev_res = extract_fields(reversed_lines)
+    assert rev_res["legal_metrology"]["mfg_date"] == ""
+    assert rev_res["legal_metrology"]["expiry_date"] == ""
+
+    # Short batch formats BN12345 / L2503A near DD/MM/YY - DD/MM/YY
+    for code in ("BN12345", "L2503A"):
+        pair = [
+            {"text": "15/03/25 - 14/03/26", "box": [], "confidence": 0.95},
+            {"text": code, "box": [], "confidence": 0.95},
+        ]
+        p_res = extract_fields(pair)
+        assert p_res["legal_metrology"]["mfg_date"] == "2025-03-15"
+        assert p_res["legal_metrology"]["expiry_date"] == "2026-03-14"
+        assert p_res["legal_metrology"]["batch_number"] == code
+
+
+def test_relative_expiry_computed_from_mfg_date_and_lno_batch():
+    ocr_lines = [
+        {"text": "Mfg Date: 15/01/2026", "box": [], "confidence": 0.95},
+        {"text": "Best before 6 months from manufacture", "box": [], "confidence": 0.95},
+        {"text": "L.No: L2503B", "box": [], "confidence": 0.95},
+    ]
+    res = extract_fields(ocr_lines)
+    assert res["legal_metrology"]["mfg_date"] == "2026-01-15"
+    assert res["legal_metrology"]["expiry_date"] == "2026-07-15"
+    assert res["legal_metrology"]["batch_number"] == "L2503B"
+
+
+def test_false_positive_batch_tokens_rejected():
+    for bad in ("15-50p", "15-50g", "10-20%", "15:50"):
+        ocr_lines = [
+            {"text": f"MRP Rs. 20.00 {bad}", "box": [], "confidence": 0.95},
+            {"text": f"Code: {bad}", "box": [], "confidence": 0.95},
+            {"text": "Net Wt: 100 g", "box": [], "confidence": 0.95},
+        ]
+        res = extract_fields(ocr_lines)
+        assert res["legal_metrology"]["batch_number"] == ""

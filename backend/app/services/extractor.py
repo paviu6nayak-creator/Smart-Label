@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import calendar
 import re
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 from rapidfuzz import fuzz
@@ -246,27 +247,50 @@ def _normalize_date_str(raw: str) -> str:
 def _extract_mrp(
     rows_text: list[str],
 ) -> float | None:
+    """Extract Indian MRP while handling multi-line splits, OCR-garbled ₹, and ignoring USP (/g, /ml)."""
+    _USP_TAIL = r"(?!\d|\.)(?:\s*/-)?(?!\s*/(?!-)\s*(?:g|gm|kg|ml|l|litre|liter|unit|pc|pcs|n)\b|\s*per\b)"
+    _HEADING = r"(?:\bM\.?\s*R\.?\s*P\.?(?![A-Za-z])|\bMax(?:imum)?\s*Retail\s*Price(?![A-Za-z]))"
+    _INCL_TAX = r"(?:\(?\s*(?:in[cd]l(?:usive)?\.?\s*(?:of\s*)?all\s*tax(?:es)?|in\s*[₹Rs.INR]*)\s*\)?)?"
+    _CURRENCY = r"(?:₹|Rs\.?|INR|[?FRZ¥~])?"
 
-    joined = " | ".join(rows_text)
-
-    patterns = [
-        r"\bM\.?R\.?P\.?\s*(?:\([^)]*\))?\s*(?:in\s*[₹Rs.]*)?\s*[:₹Rs.x\-\s]*([0-9]+(?:\.[0-9]{1,2})?)",
-        r"\bIncl\.?\s*of\s*all\s*taxes\s*[:₹Rs.\-\s]*([0-9]+(?:\.[0-9]{1,2})?)",
-        r"(?:^|[^a-zA-Z])(?:₹|Rs\.?)\s*([0-9]+(?:\.[0-9]{1,2})?)(?!\s*/)",
+    same_line_patterns = [
+        # e.g. MRP Rs. 45.00, M.R.P. (Incl. of all taxes) ₹ 45/-, Max Retail Price ? 45.50
+        rf"{_HEADING}\s*{_INCL_TAX}\s*[:\-.x\s]*{_CURRENCY}\s*[:\-.x\s]*([0-9]+(?:\.[0-9]{{1,2}})?){_USP_TAIL}",
+        # e.g. 99.00 (incl. of all taxes)
+        rf"(?<!\d)([0-9]+(?:\.[0-9]{{1,2}})?){_USP_TAIL}\s*\(?\s*in[cd]l(?:usive)?\.?\s*(?:of\s*)?all\s*tax(?:es)?\b",
+        # e.g. Incl. of all taxes: Rs 45/-
+        rf"\bIn[cd]l(?:usive)?\.?\s*(?:of\s*)?all\s*tax(?:es)?\s*\)?\s*[:\-.]*\s*{_CURRENCY}\s*([0-9]+(?:\.[0-9]{{1,2}})?){_USP_TAIL}",
+        # Standalone currency: ₹ 45.00, Rs 45/-, INR 45 (not preceded by USP / Unit Sale Price)
+        rf"(?:^|[^a-zA-Z])(?:₹|Rs\.?|INR)\s*([0-9]+(?:\.[0-9]{{1,2}})?){_USP_TAIL}",
     ]
 
-    for pattern in patterns:
+    def _valid_mrp(match: re.Match[str], line: str) -> float | None:
+        prefix = line[: match.start()].lower()
+        if re.search(r"(?:\busp\b|unit\s*sal[ei]ng?\s*price|unit\s*selling\s*price)\s*[:.\-]*\s*$", prefix):
+            return None
+        val = float(match.group(1))
+        return val if 1.0 <= val <= 50000.0 else None
 
-        for match in re.finditer(
-            pattern,
-            joined,
-            flags=re.IGNORECASE,
-        ):
+    # Pass 1: same-line matches (preferred so adjacent USP lines aren't grabbed first).
+    for pattern in same_line_patterns:
+        for row in rows_text:
+            for match in re.finditer(pattern, row, flags=re.IGNORECASE):
+                val = _valid_mrp(match, row)
+                if val is not None:
+                    return val
 
-            value = float(match.group(1))
-
-            if 1.0 <= value <= 50000.0:
-                return value
+    # Pass 2: multi-line split (heading on row i, price on row i+1).
+    for i in range(len(rows_text) - 1):
+        head, nxt = rows_text[i], rows_text[i + 1]
+        if re.search(rf"{_HEADING}|\bin[cd]l(?:usive)?\.?\s*(?:of\s*)?all\s*tax", head, flags=re.IGNORECASE):
+            if re.search(r"\b(?:usp|unit\s*sal|per\s*(?:g|gm|kg|ml|l)\b)", nxt, flags=re.IGNORECASE):
+                continue
+            combined = f"{head} {nxt}"
+            for pattern in same_line_patterns[:3]:
+                for match in re.finditer(pattern, combined, flags=re.IGNORECASE):
+                    val = _valid_mrp(match, combined)
+                    if val is not None:
+                        return val
 
     return None
 
@@ -383,6 +407,49 @@ def _date_from_heading(rows_text: list[str], index: int, heading: re.Match[str])
     return _normalize_date_str(following)
 
 
+def _extract_paired_date_range(line: str) -> tuple[str, str] | None:
+    """Detect unlabelled crimped-seal date ranges like '03/2025-02/2028' or '15/03/25 - 14/03/26'."""
+    single = r"(?:\d{1,2}\s*[./-]\s*\d{1,2}\s*[./-]\s*\d{2,4}|(?:0?[1-9]|1[0-2])\s*[./-]\s*(?:20)?\d{2}|[A-Za-z]{3,4}\s*[-/ ]?\s*(?:20)?\d{2})"
+    pattern = rf"(?<!\d)({single})\s*(?:-|to|–|—)\s*({single})(?!\d)"
+    for match in re.finditer(pattern, line, flags=re.IGNORECASE):
+        raw_first, raw_second = match.group(1), match.group(2)
+        norm_first = _normalize_date_str(raw_first)
+        norm_second = _normalize_date_str(raw_second)
+        if norm_first and norm_second and norm_second > norm_first:
+            return norm_first, norm_second
+    return None
+
+
+def _compute_relative_expiry(mfg_date: str, rows_text: list[str]) -> str:
+    """Compute YYYY-MM-DD expiry when only relative duration (e.g. 'Best before 6 months') and mfg_date exist."""
+    if not mfg_date or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", mfg_date):
+        return ""
+    joined = " ".join(rows_text)
+    m = re.search(
+        r"\b(?:best\s*before|use\s*(?:by|within)|shelf\s*life|valid\s*for)\b[^.\n]{0,40}?\b(\d{1,3})\s*(days?|weeks?|months?|years?)\b",
+        joined,
+        flags=re.IGNORECASE,
+    )
+    if not m:
+        return ""
+    amount = int(m.group(1))
+    unit = m.group(2).lower()
+    if amount <= 0:
+        return ""
+    y, mo, d = map(int, mfg_date.split("-"))
+    base = date(y, mo, d)
+    if unit.startswith("day"):
+        return (base + timedelta(days=amount)).isoformat()
+    if unit.startswith("week"):
+        return (base + timedelta(weeks=amount)).isoformat()
+    months = amount * 12 if unit.startswith("year") else amount
+    total_months = (mo - 1) + months
+    ny = y + total_months // 12
+    nm = (total_months % 12) + 1
+    nd = min(d, calendar.monthrange(ny, nm)[1])
+    return date(ny, nm, nd).isoformat()
+
+
 def _extract_dates(
     rows_text: list[str],
 ) -> tuple[str, str]:
@@ -401,7 +468,67 @@ def _extract_dates(
             if heading:
                 expiry_date = _date_from_heading(rows_text, index, heading)
 
+    if not mfg_date or not expiry_date:
+        for line in rows_text:
+            paired = _extract_paired_date_range(line)
+            if paired:
+                if not mfg_date:
+                    mfg_date = paired[0]
+                if not expiry_date:
+                    expiry_date = paired[1]
+                break
+
+    if mfg_date and not expiry_date:
+        expiry_date = _compute_relative_expiry(mfg_date, rows_text)
+
     return mfg_date, expiry_date
+
+
+def _is_false_batch_token(token: str) -> bool:
+    """Reject short hyphenated ranges, units, or times like '15-50p', '15-50g', '10-20%', '15:50'."""
+    t = (token or "").strip()
+    if not t:
+        return True
+    if re.fullmatch(r"\d{1,3}[-:]\d{1,3}(?:[a-zA-Z%]{1,3})?", t):
+        return True
+    if re.search(r"^(?:\d+[-:])?\d+(?:p|g|gm|kg|ml|l|%|rs)$", t, re.IGNORECASE):
+        return True
+    return False
+
+
+def _extract_batch_number(rows_text: list[str]) -> str:
+    """Extract explicit batch/lot code, or standalone crimped-seal batch code near MRP/dates."""
+    explicit_pat = re.compile(
+        r"(?:\bbatch|\blot|\bb\.?\s*no|\bl\.?\s*no|\bpkd\s*/\s*b\.?\s*no|\bcode\s*(?:no\.?|number))\s*(?:no\.?|number|code)?\s*[:\-.#]?\s*([A-Za-z0-9/-]*\d[A-Za-z0-9/-]{1,})",
+        re.IGNORECASE,
+    )
+    for row in rows_text:
+        m = explicit_pat.search(row)
+        if m:
+            val = m.group(1).strip()
+            if not _is_false_batch_token(val):
+                return val
+
+    anchor_pat = re.compile(
+        r"\b(?:m\.?\s*r\.?\s*p|max(?:imum)?\s*retail\s*price|mfg|mfd|exp|pkd|use\s*by|best\s*before)\b"
+        r"|(?:\d{1,2}\s*[./-]\s*\d{1,2}\s*[./-]\s*\d{2,4}|(?:0?[1-9]|1[0-2])\s*[./-]\s*(?:20)?\d{2})",
+        re.IGNORECASE,
+    )
+    anchor_rows = {i for i, row in enumerate(rows_text) if anchor_pat.search(row)}
+    if not anchor_rows:
+        return ""
+
+    standalone_pat = re.compile(r"\b([A-Z]{1,3}[0-9][A-Z0-9]{4,})\b")
+    excluded_prefixes = ("mrp", "rs", "inr", "ins", "exp", "mfg", "mfd", "pkd", "fssai", "lic", "ean", "gtin", "usp")
+    for i, row in enumerate(rows_text):
+        if not any(abs(i - a) <= 2 for a in anchor_rows):
+            continue
+        for m in standalone_pat.finditer(row):
+            token = m.group(1)
+            if token.lower().startswith(excluded_prefixes) or _is_false_batch_token(token):
+                continue
+            return token
+    return ""
 
 
 def _gtin_valid(code: str) -> bool:
@@ -1239,6 +1366,8 @@ def extract_fields(
         rows_text
     )
 
+    batch_number = _extract_batch_number(rows_text)
+
     net_content = _extract_net_content(
         rows_text
     )
@@ -1304,6 +1433,7 @@ def extract_fields(
             "expiry_date": expiry_date,
             "expiry_month_only": month_only,
             "net_content": net_content,
+            "batch_number": batch_number,
         },
 
         # Retained for compatibility with existing frontend code.

@@ -32,7 +32,7 @@ def _create_ocr_singleton() -> Any:
     kwargs: dict[str, Any] = {
         "lang": "en",
         "text_detection_model_name": "PP-OCRv5_mobile_det",
-        "text_recognition_model_name": "PP-OCRv5_mobile_rec",
+        "text_recognition_model_name": "en_PP-OCRv5_mobile_rec",
         "use_doc_orientation_classify": False,
         "use_doc_unwarping": False,
         "use_textline_orientation": False,

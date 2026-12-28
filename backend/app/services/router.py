@@ -10,12 +10,19 @@ from backend.app.services.llm_fallback import TARGET_FIELDS, call_llm_fallback
 
 
 def is_mostly_non_english(ocr_lines: list[dict[str, Any]]) -> bool:
-    """Return True if alphabetic OCR characters are predominantly non-ASCII (e.g. Hindi/Kannada)."""
+    """Return True if alphabetic OCR characters are predominantly non-ASCII or heavy gibberish."""
     alpha_chars = [ch for item in ocr_lines for ch in str(item.get("text") or "") if ch.isalpha()]
     if len(alpha_chars) < 10:
         return False
     ascii_alpha = sum(1 for ch in alpha_chars if ord(ch) < 128)
-    return (ascii_alpha / len(alpha_chars)) < 0.60
+    if (ascii_alpha / len(alpha_chars)) < 0.75:
+        return True
+    words = [w for item in ocr_lines for w in str(item.get("text") or "").split() if len(w) >= 3]
+    if len(words) >= 6:
+        gibberish = sum(1 for w in words if not any(c in "aeiouAEIOU" for c in w) and any(c.isalpha() for c in w))
+        if (gibberish / len(words)) > 0.45:
+            return True
+    return False
 
 
 def route_and_extract(

@@ -339,3 +339,96 @@ def call_llm_fallback(
         "raw_fields": raw_obj,
         "latency_sec": res["latency_sec"],
     }
+
+
+COMPLIANCE_FALLBACK_FIELDS = (
+    "manufacturer_details",
+    "country_of_origin",
+    "consumer_care_details",
+    "statutory_warning",
+)
+
+
+def call_compliance_llm_fallback(
+    ocr_lines: list[dict[str, Any]],
+    missing_fields: list[str] | None = None,
+    image_path: str | None = None,
+    provider: str | None = None,
+    api_key: str | None = None,
+    fallback_provider: str | None = "gemini",
+) -> dict[str, Any]:
+    """Extract missing text compliance declarations from OCR/image using the configured LLM provider."""
+    active_provider = (provider if provider is not None else config.LLM_PROVIDER).strip().lower()
+    if active_provider == "none":
+        return {"status": "disabled", "fields": {}}
+
+    wanted = [f for f in (missing_fields or list(COMPLIANCE_FALLBACK_FIELDS)) if f in COMPLIANCE_FALLBACK_FIELDS]
+    if not wanted:
+        return {"status": "not_needed", "fields": {}}
+
+    img_hash = compute_image_hash(image_path, ocr_lines)
+    cache_dir = Path(config.LLM_CACHE_DIR)
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    cache_path = cache_dir / f"{img_hash}_compliance.json"
+
+    if cache_path.is_file():
+        try:
+            cached_obj = json.loads(cache_path.read_text(encoding="utf-8"))
+            raw = cached_obj.get("raw_fields") or {}
+            clean = {k: str(raw.get(k) or "").strip() for k in COMPLIANCE_FALLBACK_FIELDS if str(raw.get(k) or "").strip()}
+            return {"status": "ok", "cached": True, "fields": clean}
+        except ValueError:
+            pass
+
+    ocr_text = "\n".join(str(x.get("text") or "") for x in ocr_lines if str(x.get("text") or "").strip())
+    prompt = (
+        "Extract ONLY the requested food-label compliance declarations from the OCR text/image. "
+        "Return STRICT JSON with exactly these 4 string keys and no other text: "
+        '{"manufacturer_details":"","country_of_origin":"","consumer_care_details":"","statutory_warning":""}. '
+        "Use empty string if a field is not clearly present. Never guess. "
+        f"Requested fields: {', '.join(wanted)}.\n\nOCR TEXT:\n{ocr_text}"
+    )
+    image_b64 = _encode_upscaled_image_b64(image_path) if active_provider == "gemini" else None
+    res = _call_single_provider(active_provider, prompt, api_key=api_key, image_b64=image_b64)
+    if res["status"] != "ok" and fallback_provider and fallback_provider != active_provider:
+        fb_b64 = _encode_upscaled_image_b64(image_path) if fallback_provider == "gemini" else None
+        res2 = _call_single_provider(fallback_provider, prompt, image_b64=fb_b64)
+        if res2["status"] == "ok":
+            res = res2
+
+    if res["status"] != "ok":
+        return {"status": res["status"], "fields": {}}
+
+    raw_obj = res.get("raw_fields") or {}
+    if not isinstance(raw_obj, dict):
+        return {"status": "invalid_json", "fields": {}}
+
+    clean = {k: str(raw_obj.get(k) or "").strip() for k in COMPLIANCE_FALLBACK_FIELDS if str(raw_obj.get(k) or "").strip()}
+    try:
+        cache_path.write_text(json.dumps({"raw_fields": raw_obj}, ensure_ascii=False, indent=2), encoding="utf-8")
+    except Exception:
+        pass
+    return {"status": "ok", "cached": False, "fields": clean}
+
+
+def classify_veg_symbol_vision(image_path: str | None) -> str | None:
+    """Use Gemini Vision as a fallback to classify FSSAI veg/non-veg symbol when OpenCV misses it."""
+    if config.LLM_PROVIDER == "none" or not config.GEMINI_API_KEY or not image_path:
+        return None
+    image_b64 = _encode_upscaled_image_b64(image_path)
+    if not image_b64:
+        return None
+    prompt = (
+        "Look at this food product label image for the Indian FSSAI vegetarian (green dot inside green square) "
+        "or non-vegetarian (brown/red triangle or dot inside brown/red square) symbol. "
+        'Return STRICT JSON: {"symbol": "veg" | "non_veg" | "not_visible"}.'
+    )
+    res = _call_single_provider("gemini", prompt, api_key=config.GEMINI_API_KEY, image_b64=image_b64)
+    if res.get("status") != "ok":
+        return None
+    sym = str((res.get("raw_fields") or {}).get("symbol") or "").strip().lower()
+    if sym == "veg":
+        return "vegetarian"
+    if sym in {"non_veg", "non-veg", "nonveg"}:
+        return "non_vegetarian"
+    return None

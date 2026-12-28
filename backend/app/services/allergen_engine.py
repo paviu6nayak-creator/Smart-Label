@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import re
+from difflib import SequenceMatcher
 from typing import Any
 
 
@@ -64,6 +65,20 @@ def map_text_to_fssai(text: str) -> list[str]:
                 if category not in found:
                     found.append(category)
                 break
+
+    # Fuzzy fallback for OCR-typoed allergen words (e.g. WHEAI -> wheat, SULPHITTE -> sulphites)
+    words = [w for w in re.findall(r"[a-z]+", low) if len(w) >= 5]
+    if words:
+        for category, keywords in FSSAI_ALLERGEN_MAP.items():
+            if category in found:
+                continue
+            single_words = [kw for kw in keywords if " " not in kw and len(kw) >= 5]
+            if any(
+                w[0] == kw[0] and abs(len(w) - len(kw)) <= 2 and SequenceMatcher(None, w, kw).ratio() >= 0.80
+                for w in words
+                for kw in single_words
+            ):
+                found.append(category)
 
     return found
 

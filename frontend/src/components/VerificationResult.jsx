@@ -86,7 +86,12 @@ function buildRows(compliance, fields, extracted, t) {
   const compare = (key, field) => {
     const status = fields[field]?.status;
     if (status === "MISMATCH") row(key).problems.push(t("Does not match the reference"));
-    if (status === "EXPIRED") row(key).problems.push(t("Expired"));
+    if (status === "EXPIRED") {
+      const targetRow = row(key);
+      if (targetRow.detected && displayValue(targetRow.value)) {
+        targetRow.problems.push(t("Expired"));
+      }
+    }
   };
 
   const mrp = row("mrp");
