@@ -110,6 +110,14 @@ def _load_and_resize_image(image_path: str, max_side: int = MAX_IMAGE_SIDE) -> n
     return img
 
 
+def load_for_ocr(image_path: str) -> np.ndarray | None:
+    """The image as OCR sees it, so other detectors share its coordinates. None if unreadable."""
+    try:
+        return _load_and_resize_image(image_path)
+    except ImageReadError:
+        return None
+
+
 def _enhance_for_ocr(img: np.ndarray) -> np.ndarray:
     """Improve local contrast on difficult labels while retaining colour boundaries.
 
