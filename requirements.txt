@@ -11,3 +11,6 @@ requests
 reportlab>=4.4
 uharfbuzz  # shapes Hindi and Kannada text in the PDF report
 pytest
+PyJWT
+pwdlib[argon2]
+email-validator
