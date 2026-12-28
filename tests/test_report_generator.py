@@ -52,3 +52,22 @@ def test_verify_report_endpoint_turns_a_photo_into_a_pdf(monkeypatch):
     assert response.status_code == 200
     assert response.content.startswith(b"%PDF")
     assert "attachment" in response.headers["content-disposition"]
+
+
+def test_pdf_omits_blank_barcode_row(monkeypatch):
+    import backend.app.services.report_generator as report_generator
+
+    original = report_generator._section_table
+    tables = []
+
+    def capture(rows, *args):
+        tables.append(rows)
+        return original(rows, *args)
+
+    monkeypatch.setattr(report_generator, "_section_table", capture)
+    report_generator.build_verification_pdf({"barcode": "  ", "extracted": {}})
+    assert all(label != "Barcode" for rows in tables for label, _ in rows)
+
+    tables.clear()
+    report_generator.build_verification_pdf({"barcode": "", "extracted": {"barcode": "8901234567890"}})
+    assert any(label == "Barcode" and value == "8901234567890" for rows in tables for label, value in rows)

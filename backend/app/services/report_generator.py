@@ -182,20 +182,28 @@ def build_verification_pdf(verification: dict[str, Any]) -> bytes:
     validation = verification.get("validation") or {}
     status = validation.get("overall_status")
 
+    summary_rows = [
+        (t("Verification status"), t(OVERALL_STATUS.get(status) or _value(status))),
+        (t("Product"), (verification.get("reference") or {}).get("product_name") or t("Not available")),
+    ]
+    # Do not print a placeholder barcode. A report without a detected/entered
+    # value simply omits this row.
+    barcode = str(verification.get("barcode") or "").strip() or str(
+        extracted.get("barcode") or ""
+    ).strip()
+    if barcode:
+        summary_rows.append((t("Barcode"), barcode))
+    summary_rows.extend([
+        (t("Photos uploaded"), verification.get("photo_count", t("Not available"))),
+        (t("Unclear photos (retake)"), ", ".join(map(str, verification.get("unreadable_photos") or [])) or t("None")),
+        (t("OCR lines detected"), verification.get("ocr_line_count", t("Not available"))),
+        (t("OCR confidence"), extracted.get("mean_confidence", t("Not available"))),
+    ])
+
     story: list[Any] = [
         Paragraph(escape(t("Smart Product Verification System Report")), title),
         Paragraph(escape(t("Scan Summary")), heading),
-        _section_table(
-            [
-                (t("Verification status"), t(OVERALL_STATUS.get(status) or _value(status))),
-                (t("Product"), (verification.get("reference") or {}).get("product_name") or t("Not available")),
-                (t("Barcode"), verification.get("barcode") or t("Not available")),
-                (t("Photos uploaded"), verification.get("photo_count", t("Not available"))),
-                (t("Unclear photos (retake)"), ", ".join(map(str, verification.get("unreadable_photos") or [])) or t("None")),
-                (t("OCR lines detected"), verification.get("ocr_line_count", t("Not available"))),
-                (t("OCR confidence"), extracted.get("mean_confidence", t("Not available"))),
-            ], body, label,
-        ),
+        _section_table(summary_rows, body, label),
     ]
 
     compliance = verification.get("compliance") or {}

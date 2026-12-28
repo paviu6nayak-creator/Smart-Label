@@ -6,7 +6,7 @@ import VerificationResult from "./VerificationResult";
 const MAX_PHOTOS = 8;
 
 import { LanguageContext, textFor, useT } from "../i18n";
-function LabelUpload({ barcode, onMessage, onResult }) {
+function LabelUpload({ barcode = "", detectedBarcode = "", onMessage, onResult }) {
   const t = useT();
   const language = useContext(LanguageContext);
   const [photos, setPhotos] = useState([]);
@@ -70,10 +70,18 @@ function LabelUpload({ barcode, onMessage, onResult }) {
     }
   };
 
+  // A manually typed value is used for lookup, but is not called a detection in
+  // the results. Show a number only after scanner confirmation or OCR extraction.
+  const resultBarcode = detectedBarcode || result?.extracted?.barcode || "";
+
   const download = async () => {
     setIsDownloading(true);
     try {
-      const response = await api.post("/report.pdf", { ...result, language, translations: textFor(language) }, { responseType: "blob" });
+      const response = await api.post(
+        "/report.pdf",
+        { ...result, barcode: resultBarcode, language, translations: textFor(language) },
+        { responseType: "blob" },
+      );
       const url = URL.createObjectURL(response.data);
       const link = document.createElement("a");
       link.href = url;
@@ -155,7 +163,14 @@ function LabelUpload({ barcode, onMessage, onResult }) {
         </button>
       </div>
 
-      {result && <VerificationResult result={result} onDownload={download} isDownloading={isDownloading} />}
+      {result && (
+        <VerificationResult
+          result={result}
+          barcode={resultBarcode}
+          onDownload={download}
+          isDownloading={isDownloading}
+        />
+      )}
     </>
   );
 }

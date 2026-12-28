@@ -221,8 +221,25 @@ def check_compliance(
     licence = has(licence_pattern)
 
     identity = r"(?:manufactured|mfd\.?|mfg\.?|marketed|mktd\.?|packed|imported)\s*(?:&|and)?\s*(?:packed|marketed)?\s*(?:by|for)\b"
-    match = re.search(identity, text)
-    has_pin = bool(match and re.search(r"(?<!\d)[1-9]\d{2}\s?\d{3}(?!\d)", text[match.end() : match.end() + 250]))
+    # An identity address ends at the next label field. In particular, a PIN-like
+    # number in MRP, a barcode, a date, or consumer care is not an address PIN.
+    identity_field_stop = re.compile(
+        r"\b(?:mfg|mfd|pkd|date|exp|expiry|expires?|use\s*by|best\s*before|batch|lot|code"
+        r"|bar\s*code|barcode|gtin|ean|upc|mrp|m\.r\.p|unit\s*sale\s*price"
+        r"|net\s*(?:wt|weight|qty|quantity)|ingredients?|nutrition|contains|fssai|lic"
+        r"|consumer|customer|country\s+of\s+origin|store|storage|manufactured|marketed|packed|imported)\b",
+        re.IGNORECASE,
+    )
+    identity_matches = list(re.finditer(identity, text))
+    # Try every identity (manufacturer and importer can appear on separate lines),
+    # but never let a later field supply the PIN for this one.
+    pin_pattern = r"(?<!\d)[1-9]\d{2}\s?\d{3}(?!\d)"
+    has_pin = False
+    for match in identity_matches:
+        seg = identity_field_stop.split(text[match.end() :], maxsplit=1)[0]
+        if re.search(pin_pattern, seg):
+            has_pin = True
+            break
 
     # --- Dates ---
     mfg_pattern = (rf"\b(?:mfd|mfg|manufactured|manufacturing|pkd|packed|packaging|date\s*of\s*(?:mfg|manufacture|packing)){_GAP}{_DATE}")
@@ -300,8 +317,31 @@ def check_compliance(
                 printed_name = candidate_name
                 name_note = "Taken from the largest text on the pack. Please check it."
 
-    maker = read(identity, 200)
-    maker = pick(maker, r"^.*?(?<!\d)[1-9]\d{2}\s?\d{3}(?!\d)")
+    def manufacturer_value() -> str:
+        """Return only the manufacturer/importer address, not later label fields."""
+        field_stop = identity_field_stop
+        candidates: list[str] = []
+        for index, row in enumerate(rows):
+            for match in re.finditer(identity, row, re.IGNORECASE):
+                value = re.split(field_stop, row[match.end() :], maxsplit=1)[0].strip(" :-,")
+                # If the PIN is on an address continuation line, include that
+                # continuation; otherwise do not pull unrelated later text in.
+                if not re.search(pin_pattern, value):
+                    continuation: list[str] = []
+                    for following in rows[index + 1 :]:
+                        if field_stop.search(following) or re.search(identity, following, re.IGNORECASE):
+                            break
+                        continuation.append(following.strip())
+                        if re.search(pin_pattern, following):
+                            break
+                    if continuation and re.search(pin_pattern, " ".join(continuation)):
+                        value = f"{value} {' '.join(continuation)}".strip()
+                candidates.append(value)
+        if not candidates:
+            return ""
+        return next((value for value in candidates if re.search(pin_pattern, value)), candidates[0])
+
+    maker = manufacturer_value()
     symbol_text = {"vegetarian": "Vegetarian (green mark)", "non_vegetarian": "Non-vegetarian (red mark)"}.get(symbol or "", "")
 
     fssai = {
@@ -312,7 +352,7 @@ def check_compliance(
         "veg_nonveg_symbol": _item(symbol is not None, note=symbol.replace("_", "-") if symbol else "Symbol not detected in the image.", value=symbol_text),
         "fssai_logo": _item(has(r"\bfssai\b"), note="Detected from the logo text only.", value=read(r"\bfssai\b")),
         "fssai_licence_number": _item(licence, note="14 digits near 'FSSAI' or 'Lic'.", value=pick(read(licence_pattern), r"[12](?:[\s-]?\d){13}$")),
-        "manufacturer_details": _item(has_pin, note="Needs 'Manufactured/Marketed/Packed/Imported by' and a PIN code.", value=re.sub(r"^.*?\b(?:by|for)\b\s*[:\-]?\s*", "", maker, count=1, flags=re.IGNORECASE)),
+        "manufacturer_details": _item(has_pin, note="Needs 'Manufactured/Marketed/Packed/Imported by' and a PIN code.", value=maker),
         "manufacture_date": _item(mfg, note="May be omitted for foods with a shelf life of 7 days or less.", value=pick(read(mfg_pattern), _DATE)),
         "expiry_or_use_by_date": _item(expiry, note="'Best before' alone does not count.", value=pick(read(expiry_pattern), rf"(?:{period}|{_DATE})")),
         "allergen_contains_statement": _item(contains, bool(any_allergen or detected), "Must name every detected allergen. Sulphite level (10 mg/kg) cannot be measured from a label.", value=re.split(rf"\s+(?={next_heading})", read(r"(?<!may )(?<!not )\bcontains\b\s*:?\s*[^.;]{1,100}")[8:], flags=re.IGNORECASE)[0].strip(" :")),

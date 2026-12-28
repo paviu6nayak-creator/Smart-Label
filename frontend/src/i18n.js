@@ -9,6 +9,13 @@ export const LANGUAGES = [
 
 const hi = {
   "Dashboard": "डैशबोर्ड",
+  "Scan & Analyze": "स्कैन और विश्लेषण",
+  "Scan & Analyze Food Label": "खाद्य लेबल स्कैन और विश्लेषण",
+  "Scan an optional barcode, then upload photos of the same product for verification.": "वैकल्पिक बारकोड स्कैन करें, फिर उसी उत्पाद के सत्यापन के लिए फोटो अपलोड करें।",
+  "1. Scan barcode (optional)": "1. बारकोड स्कैन करें (वैकल्पिक)",
+  "2. Analyze label photos": "2. लेबल फोटो का विश्लेषण करें",
+  "Use the camera or a photo, or enter the code printed on the package.": "कैमरा या फोटो का उपयोग करें, या पैकेट पर छपा कोड दर्ज करें।",
+  "Barcode number": "बारकोड नंबर",
   "Barcode Scanner": "बारकोड स्कैनर",
   "Upload Label": "लेबल अपलोड करें",
   "Verification": "सत्यापन",
@@ -135,6 +142,13 @@ const hi = {
 
 const kn = {
   "Dashboard": "ಡ್ಯಾಶ್‌ಬೋರ್ಡ್",
+  "Scan & Analyze": "ಸ್ಕ್ಯಾನ್ ಮತ್ತು ವಿಶ್ಲೇಷಣೆ",
+  "Scan & Analyze Food Label": "ಆಹಾರ ಲೇಬಲ್ ಸ್ಕ್ಯಾನ್ ಮತ್ತು ವಿಶ್ಲೇಷಣೆ",
+  "Scan an optional barcode, then upload photos of the same product for verification.": "ಐಚ್ಛಿಕ ಬಾರ್‌ಕೋಡ್ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ, ನಂತರ ಅದೇ ಉತ್ಪನ್ನದ ಪರಿಶೀಲನೆಗಾಗಿ ಫೋಟೋಗಳನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಿ.",
+  "1. Scan barcode (optional)": "1. ಬಾರ್‌ಕೋಡ್ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ (ಐಚ್ಛಿಕ)",
+  "2. Analyze label photos": "2. ಲೇಬಲ್ ಫೋಟೋಗಳನ್ನು ವಿಶ್ಲೇಷಿಸಿ",
+  "Use the camera or a photo, or enter the code printed on the package.": "ಕ್ಯಾಮೆರಾ ಅಥವಾ ಫೋಟೋ ಬಳಸಿ, ಅಥವಾ ಪ್ಯಾಕೆಟ್ ಮೇಲೆ ಮುದ್ರಿಸಿದ ಕೋಡ್ ನಮೂದಿಸಿ.",
+  "Barcode number": "ಬಾರ್‌ಕೋಡ್ ಸಂಖ್ಯೆ",
   "Barcode Scanner": "ಬಾರ್‌ಕೋಡ್ ಸ್ಕ್ಯಾನರ್",
   "Upload Label": "ಲೇಬಲ್ ಅಪ್‌ಲೋಡ್",
   "Verification": "ಪರಿಶೀಲನೆ",

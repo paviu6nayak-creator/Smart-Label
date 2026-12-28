@@ -326,6 +326,63 @@ def _extract_net_content(
     return ""
 
 
+_MFG_DATE_HEADING = re.compile(
+    r"\b(?:mfg|mfd|pkd|date\s+of\s+(?:manufacture|manufacturing|packing|packaging|pkg)"
+    r"|manufacturing(?!\s+by)|manufactured(?!\s+by)|packed\s+on|packing\s+date"
+    r"|packed(?!\s+by)|packaged(?!\s+by))\b",
+    flags=re.IGNORECASE,
+)
+_EXPIRY_DATE_HEADING = re.compile(
+    r"\b(?:exp|expiry|expires?|use\s*by|use\s*before|best\s*before)\b",
+    flags=re.IGNORECASE,
+)
+_DATE_PLACEHOLDER = re.compile(
+    r"\b(?:see\s+(?:bottom|below|back)|n\.?\s*a\.?|not\s+(?:available|applicable)|nil)\b",
+    flags=re.IGNORECASE,
+)
+# A date on the following line is accepted only for a blank date heading. This
+# prevents a following field (especially Use By) from supplying the wrong date.
+_NEXT_DATE_FIELD = re.compile(
+    r"\b(?:mfg|mfd|pkd|exp|expiry|expires?|use\s*by|use\s*before|best\s*before"
+    r"|batch|lot|mrp|m\.r\.p|net\s*(?:wt|weight|qty|quantity)|ingredients?|nutrition"
+    r"|contains|manufactured\s+by|marketed\s+by|packed\s+by|imported\s+by"
+    r"|consumer|customer|fssai|lic|country\s+of\s+origin|store|storage)\b",
+    flags=re.IGNORECASE,
+)
+
+
+def _date_from_heading(rows_text: list[str], index: int, heading: re.Match[str]) -> str:
+    """Read a date after a heading without crossing into another label field."""
+    line = rows_text[index]
+    remainder = line[heading.end() :]
+    next_field = _NEXT_DATE_FIELD.search(remainder)
+    if next_field:
+        remainder = remainder[: next_field.start()]
+    value = _normalize_date_str(remainder)
+    if value:
+        return value
+    # Another field on this same row owns the following text; never borrow its
+    # date (or scan beyond it looking for this field).
+    if next_field:
+        return ""
+
+    # Explicit placeholders mean that the pack refers the reader elsewhere; do
+    # not turn a nearby date into a value for this field.
+    if _DATE_PLACEHOLDER.search(remainder):
+        return ""
+
+    # A blank heading may continue onto a date-only next line. If the heading
+    # has other text, or the next line starts another field, stop here.
+    if remainder.strip() and not re.search(r"[:\-]\s*$", remainder):
+        return ""
+    if index + 1 >= len(rows_text):
+        return ""
+    following = rows_text[index + 1]
+    if _NEXT_DATE_FIELD.search(following):
+        return ""
+    return _normalize_date_str(following)
+
+
 def _extract_dates(
     rows_text: list[str],
 ) -> tuple[str, str]:
@@ -334,47 +391,82 @@ def _extract_dates(
     expiry_date = ""
 
     for index, line in enumerate(rows_text):
+        if not mfg_date:
+            heading = _MFG_DATE_HEADING.search(line)
+            if heading:
+                mfg_date = _date_from_heading(rows_text, index, heading)
 
-        window = line
-
-        if index + 1 < len(rows_text):
-            window += " " + rows_text[index + 1]
-
-        if not mfg_date and re.search(
-            r"\b(?:MFD|MFG|PKD|PACKED|DATE\s+OF\s+PKG|"
-            r"MANUFACTURING|MANUFACTURED)\b",
-            line,
-            flags=re.IGNORECASE,
-        ):
-            mfg_date = _normalize_date_str(window)
-
-        if not expiry_date and re.search(
-            r"\b(?:EXP|EXPIRY|EXPIRES|USE\s*BY|BEST\s*BEFORE)\b",
-            line,
-            flags=re.IGNORECASE,
-        ):
-            expiry_date = _normalize_date_str(window)
+        if not expiry_date:
+            heading = _EXPIRY_DATE_HEADING.search(line)
+            if heading:
+                expiry_date = _date_from_heading(rows_text, index, heading)
 
     return mfg_date, expiry_date
+
+
+def _gtin_valid(code: str) -> bool:
+    """Return True when an EAN-8, UPC-A or EAN-13 code has a valid check digit."""
+    if len(code) not in (8, 12, 13) or not code.isdigit():
+        return False
+    # The rightmost data digit has weight 3; weights alternate towards the left.
+    total = sum(
+        int(digit) * (3 if (len(code) - 2 - index) % 2 == 0 else 1)
+        for index, digit in enumerate(code[:-1])
+    )
+    return (10 - total % 10) % 10 == int(code[-1])
+
+
+def _ean13_valid(code: str) -> bool:
+    """Backward-compatible name for the EAN-13 check-digit helper."""
+    return len(code) == 13 and _gtin_valid(code)
 
 
 def extract_barcode_from_ocr(
     rows_text: list[str],
 ) -> str | None:
+    """Find a GTIN / EAN / UPC barcode without joining unrelated OCR rows.
 
-    joined = " ".join(rows_text)
-
-    candidates = re.findall(
-        r"\b(\d{8}|\d{13})\b",
-        joined,
+    Accepts 8, 12 or 13 digits, including OCR spaces or hyphens between digits.
+    Explicit barcode labels and valid check digits are preferred; Indian GS1
+    codes (890…) are preferred over unrelated numeric text. A single unlabelled
+    candidate is still returned so a slightly damaged OCR code is not discarded.
+    """
+    candidates: list[tuple[str, bool]] = []
+    # The boundaries reject a prefix of a longer number, including one split by
+    # spaces. Each row is searched independently to prevent cross-line values
+    # such as a telephone number and a batch number forming a fake barcode.
+    pattern = re.compile(
+        r"(?<!\d)(?<!\d[ \t-])(?:\d[ \t-]?){8,13}(?![ \t-]*\d)"
     )
+    for row in rows_text:
+        labelled = bool(
+            re.search(r"\b(?:bar\s*code|barcode|gtin|ean|upc|product\s*code)\b", row, re.IGNORECASE)
+        )
+        for match in pattern.finditer(row):
+            code = re.sub(r"[ \t-]", "", match.group(0))
+            if len(code) in (8, 12, 13):
+                candidates.append((code, labelled))
 
-    for candidate in candidates:
+    # Preserve order while removing duplicates, retaining whether any occurrence
+    # had an explicit barcode label.
+    unique: dict[str, bool] = {}
+    for code, labelled in candidates:
+        unique[code] = unique.get(code, False) or labelled
+    if not unique:
+        return None
 
-        if candidate.startswith("890"):
-            return candidate
+    for code, labelled in unique.items():
+        if labelled and _gtin_valid(code):
+            return code
+    for code in unique:
+        if code.startswith("890"):
+            return code
+    for code in unique:
+        if _gtin_valid(code):
+            return code
 
-    return candidates[0] if candidates else None
+    # With one candidate there is no competing numeric value to confuse it with.
+    return next(iter(unique)) if len(unique) == 1 else None
 
 
 def _match_nutrition_key(

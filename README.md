@@ -13,7 +13,7 @@ AI-powered food product label verification system built with free and open-sourc
 
 ## Open the website
 
-You need [Python 3.11](https://www.python.org/downloads/) and [Node.js 22](https://nodejs.org/). Run these in PowerShell from the project folder.
+You need [Python 3.11](https://www.python.org/downloads/) and [Node.js 24](https://nodejs.org/) (the locked ZXing dependency requires Node.js 24 or newer). Run these in PowerShell from the project folder.
 
 First time only:
 
@@ -33,6 +33,8 @@ Every time:
 ```
 
 Then open <http://127.0.0.1:8000>. The first label analysis downloads the OCR models, so it needs internet and takes longer.
+
+The website uses one **Scan & Analyze** flow: optionally scan or enter a barcode, then upload the label photos. A barcode number is shown in results only when a scanner or OCR detection supplies it; otherwise that row is omitted.
 
 On macOS or Linux, use `.venv/bin/python` instead of `.\.venv\Scripts\python.exe`.
 
@@ -82,6 +84,14 @@ Use **Download PDF Report** under the results on the website. To call the API di
 python src/eval/make_compliance_dataset.py
 python src/eval/eval_compliance.py
 ```
+
+To measure the deterministic field extractor without running OCR, use the companion harness (the result is saved in `reports/extraction_synthetic_text.md`):
+
+```powershell
+python src/eval/eval_extraction_synthetic.py
+```
+
+These synthetic scores measure rules and extraction on computer-drawn labels, not end-to-end OCR or LLM accuracy on real packages.
 
 ### Real photos for improving the checks
 

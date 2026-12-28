@@ -9,14 +9,14 @@ const NUTRIENTS = [
   ["Sodium", "sodium_g", "g"],
 ];
 
-function ProductResult({ product }) {
+function ProductResult({ product, barcode = "" }) {
   const t = useT();
   return (
     <div className="product-result">
       <h3>{product.product_name || t("Product Found")}</h3>
       <p>{t("Brand")}: {product.brands || t("Not available")}</p>
       <p>{t("Quantity")}: {product.quantity || t("Not available")}</p>
-      <p>{t("Barcode")}: {product.code || t("Not available")}</p>
+      {barcode && <p>{t("Barcode")}: {barcode}</p>}
       <p>{t("Database Source")}: {product.source || t("Not available")}</p>
 
       <h4>{t("Ingredients")}</h4>

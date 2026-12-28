@@ -7,6 +7,7 @@ import hashlib
 import json
 import re
 import time
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -45,6 +46,10 @@ def compute_image_hash(image_path: str | None, ocr_lines: list[dict[str, Any]]) 
 
 def validate_and_sanitize_model_output(raw_dict: dict[str, Any]) -> tuple[dict[str, str], dict[str, str]]:
     """Validate strict JSON schema; return (accepted_fields, rejected_fields_with_reason)."""
+    if not isinstance(raw_dict, dict):
+        return {}, {"_schema": "expected a JSON object"}
+    if set(raw_dict) - set(TARGET_FIELDS):
+        return {}, {"_schema": "unexpected fields in model output"}
     try:
         coerced = {k: ("" if raw_dict.get(k) is None else str(raw_dict.get(k)).strip()) for k in TARGET_FIELDS}
         parsed = FallbackFieldsSchema(**coerced)
@@ -55,21 +60,29 @@ def validate_and_sanitize_model_output(raw_dict: dict[str, Any]) -> tuple[dict[s
     rejected: dict[str, str] = {}
 
     if parsed.mrp:
-        m = re.search(r"([0-9]+(?:\.[0-9]{1,2})?)", parsed.mrp)
+        # The prompt requests a plain number. Do not salvage a number embedded
+        # in arbitrary text (for example, "MRP 45 and sugar 12").
+        m = re.fullmatch(r"([0-9]+(?:\.[0-9]{1,2})?)", parsed.mrp)
         if m and 1.0 <= float(m.group(1)) <= 50000.0:
             clean["mrp"] = str(float(m.group(1)))
         else:
             rejected["mrp"] = f"invalid/out_of_range({parsed.mrp!r})"
 
     if parsed.expiry_date:
-        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", parsed.expiry_date):
+        try:
+            if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", parsed.expiry_date):
+                raise ValueError("expected YYYY-MM-DD")
+            date.fromisoformat(parsed.expiry_date)
             clean["expiry_date"] = parsed.expiry_date
-        else:
-            rejected["expiry_date"] = f"invalid_date_format({parsed.expiry_date!r})"
+        except ValueError:
+            rejected["expiry_date"] = f"invalid_date({parsed.expiry_date!r})"
 
     if parsed.net_content:
-        m_net = re.search(r"([0-9]+(?:\.[0-9]+)?)\s*(kg|gm|g|ml|ltr|l)\b", parsed.net_content.lower())
-        if m_net:
+        m_net = re.fullmatch(
+            r"([0-9]+(?:\.[0-9]+)?)\s*(kg|gm|g|ml|ltr|l)",
+            parsed.net_content.lower(),
+        )
+        if m_net and 0.0 < float(m_net.group(1)) <= 100000.0:
             unit = {"gm": "g", "ltr": "l"}.get(m_net.group(2), m_net.group(2))
             clean["net_content"] = f"{m_net.group(1)} {unit}"
         else:

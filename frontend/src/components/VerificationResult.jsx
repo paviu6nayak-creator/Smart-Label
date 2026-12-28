@@ -42,7 +42,19 @@ const allergenNames = (values) =>
   (values || []).map((item) => item.replace("peanuts_tree_nuts", "peanuts / tree nuts")).join(", ");
 
 // One entry per parameter, built from the compliance checks and the label comparison
-function buildRows(compliance, fields, t) {
+function displayValue(value) {
+  if (value === null || value === undefined || value === "") return "";
+  if (Array.isArray(value)) return value.join(", ");
+  if (typeof value === "object") {
+    return Object.entries(value)
+      .filter(([, item]) => item !== null && item !== undefined && item !== "")
+      .map(([key, item]) => `${key}: ${item}`)
+      .join("\n");
+  }
+  return String(value);
+}
+
+function buildRows(compliance, fields, extracted, t) {
   const checks = { ...compliance.fssai, ...compliance.legal_metrology };
   const rows = PARAMETERS.map(([key, heading]) => {
     const check = key === "fssai" ? checks.fssai_licence_number : checks[key];
@@ -55,6 +67,22 @@ function buildRows(compliance, fields, t) {
   }).filter(Boolean);
 
   const row = (key) => rows.find((item) => item.key === key) || { notes: [], problems: [] };
+  const legal = extracted.legal_metrology || {};
+  const fallbackValues = {
+    mrp: legal.mrp ?? fields.mrp?.ocr_value,
+    manufacture_date: legal.mfg_date,
+    expiry_or_use_by_date: legal.expiry_date ?? fields.expiry_date?.ocr_value,
+    net_quantity: legal.net_content ?? fields.net_content?.ocr_value,
+    ingredient_list: extracted.ingredients_text,
+    nutrition_panel: extracted.nutrition_per_100g,
+    allergen_contains_statement: fields.allergens?.ocr_value,
+  };
+  for (const [key, fallback] of Object.entries(fallbackValues)) {
+    const target = row(key);
+    const value = displayValue(fallback);
+    if (target.detected && !displayValue(target.value) && value) target.value = value;
+  }
+
   const compare = (key, field) => {
     const status = fields[field]?.status;
     if (status === "MISMATCH") row(key).problems.push(t("Does not match the reference"));
@@ -62,7 +90,10 @@ function buildRows(compliance, fields, t) {
   };
 
   const mrp = row("mrp");
-  if (!mrp.detected && fields.mrp?.ocr_value != null) Object.assign(mrp, { detected: true, value: fields.mrp.ocr_value });
+  const extractedMrp = fields.mrp?.ocr_value ?? legal.mrp;
+  if (!mrp.detected && extractedMrp !== null && extractedMrp !== undefined && extractedMrp !== "") {
+    Object.assign(mrp, { detected: true, value: displayValue(extractedMrp) });
+  }
   if (checks.inclusive_of_all_taxes) {
     const found = checks.inclusive_of_all_taxes.present ? "Detected" : "Not Detected";
     mrp.notes.push(`${t("Inclusive of all taxes")}: ${t(found)}`);
@@ -85,7 +116,7 @@ function buildRows(compliance, fields, t) {
 }
 
 function ParameterRow({ row, t }) {
-  const value = String(row.value ?? "");
+  const value = displayValue(row.value);
   return (
     <tr>
       <th scope="row">{t(row.heading)}</th>
@@ -106,7 +137,7 @@ function ParameterRow({ row, t }) {
   );
 }
 
-function VerificationResult({ result, onDownload, isDownloading }) {
+function VerificationResult({ result, barcode = "", onDownload, isDownloading }) {
   const t = useT();
   const validation = result.validation || {};
   const compliance = result.compliance || {};
@@ -117,6 +148,12 @@ function VerificationResult({ result, onDownload, isDownloading }) {
       <h3>{t("Food Label Verification Results")}</h3>
 
       <div className={`verification-status ${tone}`}>{t(summary)}</div>
+
+      {barcode && (
+        <p className="detected-barcode" role="status">
+          {t("Barcode")}: <strong>{barcode}</strong>
+        </p>
+      )}
 
       {result.unreadable_photos?.length > 0 && (
         <div className="allergen-warning">
@@ -155,7 +192,7 @@ function VerificationResult({ result, onDownload, isDownloading }) {
               </tr>
             </thead>
             <tbody>
-              {buildRows(compliance, validation.fields || {}, t).map((row) => (
+              {buildRows(compliance, validation.fields || {}, result.extracted || {}, t).map((row) => (
                 <ParameterRow key={row.key} row={row} t={t} />
               ))}
             </tbody>

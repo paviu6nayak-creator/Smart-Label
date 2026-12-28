@@ -22,8 +22,7 @@ import "./App.css";
 
 const NAV = [
   ["home", "Dashboard"],
-  ["barcode", "Barcode Scanner"],
-  ["upload", "Upload Label"],
+  ["scan", "Scan & Analyze"],
   ["results", "Verification"],
 ];
 
@@ -35,6 +34,7 @@ function App() {
     setLanguage(code);
   };
   const [barcode, setBarcode] = useState("");
+  const [detectedBarcode, setDetectedBarcode] = useState("");
   const [message, setMessage] = useState("");
   const [product, setProduct] = useState(null);
   const [isSearching, setIsSearching] = useState(false);
@@ -43,7 +43,7 @@ function App() {
   const [currentLink, setActiveLink] = useState("home");
   // Verification only exists once a label has been analyzed
   const links = NAV.filter(([id]) => id !== "results" || hasResult);
-  const activeLink = links.some(([id]) => id === currentLink) ? currentLink : "upload";
+  const activeLink = links.some(([id]) => id === currentLink) ? currentLink : "scan";
   const [pill, setPill] = useState({ width: 0, left: 0 });
   const navRef = useRef(null);
 
@@ -121,14 +121,30 @@ function App() {
     }
   };
 
+  const handleBarcodeChange = (value) => {
+    setBarcode(value);
+    // Typing is not a detection. Clear the detected value until the camera or
+    // photo scanner finds a barcode.
+    setDetectedBarcode("");
+    setProduct(null);
+  };
+
   const handleBarcodeSubmit = (event) => {
     event.preventDefault();
-    searchProduct(barcode);
+    const cleanBarcode = barcode.trim();
+    if (!cleanBarcode) {
+      setMessage(t("Please enter a product barcode."));
+      return;
+    }
+    searchProduct(cleanBarcode);
   };
 
   const handleScanned = (code) => {
-    setBarcode(code);
-    searchProduct(code);
+    const cleanBarcode = code.trim();
+    if (!cleanBarcode) return;
+    setBarcode(cleanBarcode);
+    setDetectedBarcode(cleanBarcode);
+    searchProduct(cleanBarcode);
   };
 
   return (
@@ -186,7 +202,7 @@ function App() {
 
           <p>{t("Scan barcodes and analyze product labels with intelligent AI technology.")}</p>
 
-          <a href="#barcode" className="hero-button" onClick={(e) => goTo(e, "barcode")}>
+          <a href="#scan" className="hero-button" onClick={(e) => goTo(e, "scan")}>
             {t("Get Started")}
             <ArrowRight size={16} />
           </a>
@@ -226,76 +242,62 @@ function App() {
 
         </section>
 
-        {/* BARCODE SECTION */}
+        {/* ONE FLOW: optional barcode scan followed by label analysis */}
 
-        <section className="section" id="barcode">
+        <section className="section" id="scan">
 
           <div className="section-heading">
             <div>
-              <h2>{t("Barcode")}</h2>
-              <p>{t("Enter the product barcode")}</p>
+              <h2>{t("Scan & Analyze Food Label")}</h2>
+              <p>{t("Scan an optional barcode, then upload photos of the same product for verification.")}</p>
             </div>
           </div>
 
-          <div className="barcode-card">
+          <div className="scan-analyze-flow">
+            <div className="barcode-card scan-step">
+              <h3>{t("1. Scan barcode (optional)")}</h3>
+              <p>{t("Use the camera or a photo, or enter the code printed on the package.")}</p>
 
-            <div className="barcode-content">
-              <h3>{t("Scan or Enter Barcode")}</h3>
-
-              <p>
-                {t("Enter the barcode number printed on your food product packaging.")}
-              </p>
-
-              <form
-                className="barcode-form"
-                onSubmit={handleBarcodeSubmit}
-              >
-
+              <form className="barcode-form" onSubmit={handleBarcodeSubmit}>
                 <div className="input-wrapper">
                   <Search size={16} />
-
                   <input
                     type="text"
                     placeholder={t("Enter barcode number...")}
-                    aria-label="Barcode number"
+                    aria-label={t("Barcode number")}
                     inputMode="numeric"
                     value={barcode}
-                    onChange={(e) => setBarcode(e.target.value)}
+                    onChange={(e) => handleBarcodeChange(e.target.value)}
                   />
                 </div>
-
-                <button
-  type="submit"
-  className="primary-button"
-  disabled={isSearching}
->
-  {t(isSearching ? "Searching..." : "Verify Product")}
-  <ArrowRight size={16} />
-</button>
-
+                <button type="submit" className="primary-button" disabled={isSearching}>
+                  {t(isSearching ? "Searching..." : "Verify Product")}
+                  <ArrowRight size={16} />
+                </button>
               </form>
 
               <BarcodeScanner onDetected={handleScanned} onMessage={setMessage} />
+
+              {detectedBarcode && (
+                <p className="detected-barcode" role="status">
+                  {t("Barcode")}: <strong>{detectedBarcode}</strong>
+                </p>
+              )}
             </div>
 
-          </div>
-
-          {product && <ProductResult product={product} />}
-
-        </section>
-
-        {/* IMAGE UPLOAD SECTION */}
-
-        <section className="section" id="upload">
-
-          <div className="section-heading">
-            <div>
-              <h2>{t("Analyze Food Label")}</h2>
-              <p>{t("Upload a product label for intelligent analysis.")}</p>
+            <div className="scan-step">
+              <h3>{t("2. Analyze label photos")}</h3>
+              <LabelUpload
+                barcode={barcode}
+                detectedBarcode={detectedBarcode}
+                onMessage={setMessage}
+                onResult={setHasResult}
+              />
             </div>
           </div>
 
-          <LabelUpload barcode={barcode} onMessage={setMessage} onResult={setHasResult} />
+          {product && <ProductResult product={product} barcode={detectedBarcode} />}
+
         </section>
 
         {/* FEATURES */}
