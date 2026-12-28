@@ -13,6 +13,17 @@ function makeInitials(name, email) {
   return source.slice(0, 2).toUpperCase();
 }
 
+// Names given at sign-up, so a later sign-in with the same email shows the same name
+const NAMES_KEY = "smart_label_auth_names";
+
+function readNames() {
+  try {
+    return JSON.parse(window.localStorage.getItem(NAMES_KEY) || "{}");
+  } catch {
+    return {};
+  }
+}
+
 function readStoredSession() {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -42,7 +53,7 @@ export function AuthProvider({ children }) {
 
   const signIn = ({ email, remember = true }) => {
     const cleanEmail = email.trim();
-    const displayName = cleanEmail.split("@")[0].replace(/[._-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+    const displayName = readNames()[cleanEmail.toLowerCase()] || cleanEmail.split("@")[0].replace(/[._-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
     const next = {
       name: displayName || "Smart Label Inspector",
       email: cleanEmail,
@@ -59,6 +70,12 @@ export function AuthProvider({ children }) {
   const createAccount = ({ fullName, email, remember = true }) => {
     const cleanName = fullName.trim();
     const cleanEmail = email.trim();
+    try {
+      const names = { ...readNames(), [cleanEmail.toLowerCase()]: cleanName };
+      window.localStorage.setItem(NAMES_KEY, JSON.stringify(names));
+    } catch {
+      // Storage unavailable
+    }
     const next = {
       name: cleanName,
       email: cleanEmail,

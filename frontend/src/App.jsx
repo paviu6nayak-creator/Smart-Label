@@ -4,7 +4,6 @@ import {
   ScanBarcode,
   ShieldCheck,
   Leaf,
-  Search,
   FileCheck,
   Activity,
   ArrowRight,
@@ -13,11 +12,8 @@ import {
   User
 } from "lucide-react";
 
-import { api, errorMessage } from "./api";
 import FlowLines from "./components/FlowLines";
-import BarcodeScanner from "./components/BarcodeScanner";
 import LabelUpload from "./components/LabelUpload";
-import ProductResult from "./components/ProductResult";
 import LoginPage from "./components/LoginPage";
 import ProfilePage from "./components/ProfilePage";
 import { useAuth } from "./context/authContext";
@@ -26,14 +22,9 @@ import "./App.css";
 
 const NAV = [
   ["home", "Dashboard"],
-  ["barcode", "Barcode Scanner"],
-  ["upload", "Upload Label"],
+  ["scan", "Scan & Analyze"],
   ["results", "Verification"],
 ];
-
-// Built-in account seeded by the backend (see backend/app/routers/auth.py)
-const SEEDED_EMAIL = "keerthankrishnasherigar@gmail.com";
-const SEEDED_NAME = "Keerthan";
 
 function readScans() {
   try {
@@ -50,19 +41,15 @@ function Dashboard({ userEmail, displayName, onLogout }) {
     saveLanguage(code);
     setLanguage(code);
   };
-  const [barcode, setBarcode] = useState("");
-  const [detectedBarcode, setDetectedBarcode] = useState("");
   const [message, setMessage] = useState("");
-  const [product, setProduct] = useState(null);
-  const [isSearching, setIsSearching] = useState(false);
-  const [online, setOnline] = useState(null);
   const [hasResult, setHasResult] = useState(false);
-  const [showProfile, setShowProfile] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const [scans, setScans] = useState(readScans);
+  const [showProfile, setShowProfile] = useState(false);
   const [currentLink, setActiveLink] = useState("home");
   // Verification only exists once a label has been analyzed
   const links = NAV.filter(([id]) => id !== "results" || hasResult);
-  const activeLink = links.some(([id]) => id === currentLink) ? currentLink : "upload";
+  const activeLink = links.some(([id]) => id === currentLink) ? currentLink : "scan";
   const [pill, setPill] = useState({ width: 0, left: 0 });
   const navRef = useRef(null);
 
@@ -76,7 +63,7 @@ function Dashboard({ userEmail, displayName, onLogout }) {
     const observer = new ResizeObserver(place);
     navRef.current.querySelectorAll("a").forEach((link) => observer.observe(link));
     return () => observer.disconnect();
-  }, [activeLink, hasResult]);
+  }, [activeLink, hasResult, showProfile]);
 
   // Follow the reader down the page
   useEffect(() => {
@@ -91,9 +78,23 @@ function Dashboard({ userEmail, displayName, onLogout }) {
     return () => window.removeEventListener("scroll", spy);
   }, []);
 
+  const goTo = (event, id) => {
+    setShowProfile(false);
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!document.startViewTransition || still) return; // the link scrolls normally
+    event.preventDefault();
+    document.startViewTransition(() => {
+      flushSync(() => {
+        setActiveLink(id);
+        setShowProfile(false);
+      });
+      document.getElementById(id)?.scrollIntoView({ behavior: "instant" });
+      window.history.replaceState(null, "", `#${id}`);
+    });
+  };
+
   // Remember every analyzed label under the signed-in user's email
-  const recordScan = (data, barcodeUsed) => {
-    if (!userEmail) return;
+  const recordScan = (data) => {
     const compliance = data?.compliance || {};
     const printedName =
       compliance.fssai?.food_name?.value || compliance.legal_metrology?.food_name?.value;
@@ -102,7 +103,7 @@ function Dashboard({ userEmail, displayName, onLogout }) {
         (typeof printedName === "string" && printedName.trim()) ||
         data?.extracted?.food_name ||
         "Unknown product",
-      barcode: data?.barcode || data?.extracted?.barcode || barcodeUsed,
+      barcode: data?.barcode || data?.extracted?.barcode || "",
       status: data?.validation?.overall_status || "",
       scannedAt: new Date().toISOString(),
     };
@@ -118,83 +119,10 @@ function Dashboard({ userEmail, displayName, onLogout }) {
     });
   };
 
-  const goTo = (event, id) => {
-    setShowProfile(false);
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (!document.startViewTransition || still) return; // the link scrolls normally
-    event.preventDefault();
-    document.startViewTransition(() => {
-      flushSync(() => {
-        setActiveLink(id);
-        setShowProfile(false);
-      });
-      document.getElementById(id).scrollIntoView({ behavior: "instant" });
-      window.history.replaceState(null, "", `#${id}`);
-    });
-  };
-
-  useEffect(() => {
-    const check = () =>
-      api
-        .get("/health", { timeout: 5000 })
-        .then(() => setOnline(true))
-        .catch(() => setOnline(false));
-    check();
-    const timer = setInterval(check, 15000);
-    return () => clearInterval(timer);
-  }, []);
-
-  const searchProduct = async (code) => {
-    const cleanBarcode = code.trim();
-
-    if (!cleanBarcode) {
-      setMessage(t("Please enter a product barcode."));
-      return;
-    }
-
-    setIsSearching(true);
-    setProduct(null);
-    setMessage("");
-
-    try {
-      const { data } = await api.get(`/product/${encodeURIComponent(cleanBarcode)}`);
-
-      if (data.status === "found") {
-        setProduct(data);
-      } else {
-        setMessage(data.error || "Product not found. Please check the barcode.");
-      }
-    } catch (error) {
-      setMessage(await errorMessage(error, "Unable to search for this barcode."));
-    } finally {
-      setIsSearching(false);
-    }
-  };
-
-  const handleBarcodeChange = (value) => {
-    setBarcode(value);
-    // Typing is not a detection. Clear the detected value until the camera or
-    // photo scanner finds a barcode.
-    setDetectedBarcode("");
-    setProduct(null);
-  };
-
-  const handleBarcodeSubmit = (event) => {
-    event.preventDefault();
-    const cleanBarcode = barcode.trim();
-    if (!cleanBarcode) {
-      setMessage(t("Please enter a product barcode."));
-      return;
-    }
-    searchProduct(cleanBarcode);
-  };
-
-  const handleScanned = (code) => {
-    const cleanBarcode = code.trim();
-    if (!cleanBarcode) return;
-    setBarcode(cleanBarcode);
-    setDetectedBarcode(cleanBarcode);
-    searchProduct(cleanBarcode);
+  const openProfile = () => {
+    setProfileOpen(false);
+    setShowProfile(true);
+    window.scrollTo({ top: 0 });
   };
 
   return (
@@ -232,27 +160,28 @@ function Dashboard({ userEmail, displayName, onLogout }) {
             </select>
           </label>
 
-          <div className={`status ${online === false ? "offline" : ""}`} role="status">
-            <span className="status-dot"></span>
-            <span>{t(online === null ? "Checking..." : online ? "System Ready" : "Server Offline")}</span>
+          <div className="profile-menu">
+            <button
+              type="button"
+              className="profile-button"
+              aria-haspopup="menu"
+              aria-expanded={profileOpen}
+              onClick={() => setProfileOpen((open) => !open)}
+            >
+              <User size={18} />
+              <span>{t("Profile")}</span>
+            </button>
+            {profileOpen && (
+              <div className="profile-dropdown" role="menu">
+                <button type="button" role="menuitem" onClick={openProfile}>
+                  {t("Profile")}
+                </button>
+                <button type="button" role="menuitem" onClick={onLogout}>
+                  {t("Log out")}
+                </button>
+              </div>
+            )}
           </div>
-
-          <button
-            type="button"
-            className="profile-button"
-            title={userEmail}
-            onClick={() => {
-              setShowProfile(true);
-              window.scrollTo({ top: 0 });
-            }}
-          >
-            <User size={18} />
-            <span>{t("Profile")}</span>
-          </button>
-
-          <button type="button" className="profile-button" onClick={onLogout}>
-            {t("Log out")}
-          </button>
         </div>
       </header>
 
@@ -262,7 +191,6 @@ function Dashboard({ userEmail, displayName, onLogout }) {
           email={userEmail}
           scans={scans[userEmail] || []}
           onBack={() => setShowProfile(false)}
-          onLogout={onLogout}
         />
       )}
 
@@ -320,62 +248,23 @@ function Dashboard({ userEmail, displayName, onLogout }) {
 
         </section>
 
-        {/* ONE FLOW: optional barcode scan followed by label analysis */}
+        {/* ONE FLOW: upload label photos for analysis */}
 
         <section className="section" id="scan">
 
           <div className="section-heading">
             <div>
               <h2>{t("Scan & Analyze Food Label")}</h2>
-              <p>{t("Scan an optional barcode, then upload photos of the same product for verification.")}</p>
+              <p>{t("Upload photos of the same product for verification.")}</p>
             </div>
           </div>
 
           <div className="scan-analyze-flow">
-            <div className="barcode-card scan-step" id="barcode">
-              <h3>{t("1. Scan barcode (optional)")}</h3>
-              <p>{t("Use the camera or a photo, or enter the code printed on the package.")}</p>
-
-              <form className="barcode-form" onSubmit={handleBarcodeSubmit}>
-                <div className="input-wrapper">
-                  <Search size={16} />
-                  <input
-                    type="text"
-                    placeholder={t("Enter barcode number...")}
-                    aria-label={t("Barcode number")}
-                    inputMode="numeric"
-                    value={barcode}
-                    onChange={(e) => handleBarcodeChange(e.target.value)}
-                  />
-                </div>
-                <button type="submit" className="primary-button" disabled={isSearching}>
-                  {t(isSearching ? "Searching..." : "Verify Product")}
-                  <ArrowRight size={16} />
-                </button>
-              </form>
-
-              <BarcodeScanner onDetected={handleScanned} onMessage={setMessage} />
-
-              {detectedBarcode && (
-                <p className="detected-barcode" role="status">
-                  {t("Barcode")}: <strong>{detectedBarcode}</strong>
-                </p>
-              )}
-            </div>
-
-            <div className="scan-step" id="upload">
-              <h3>{t("2. Analyze label photos")}</h3>
-              <LabelUpload
-                barcode={barcode}
-                detectedBarcode={detectedBarcode}
-                onMessage={setMessage}
-                onResult={setHasResult}
-                onAnalyzed={recordScan}
-              />
+            <div className="scan-step">
+              <h3>{t("Analyze label photos")}</h3>
+              <LabelUpload onMessage={setMessage} onResult={setHasResult} onAnalyzed={recordScan} />
             </div>
           </div>
-
-          {product && <ProductResult product={product} barcode={detectedBarcode} />}
 
         </section>
 
@@ -473,11 +362,13 @@ function App() {
   // Show Login / Signup before opening the dashboard
   if (!session.token) return <LoginPage onSuccess={logIn} />;
 
-  const displayName =
-    session.name ||
-    (session.email === SEEDED_EMAIL ? SEEDED_NAME : session.email.split("@")[0]);
-
-  return <Dashboard userEmail={session.email} displayName={displayName} onLogout={logOut} />;
+  return (
+    <Dashboard
+      userEmail={session.email}
+      displayName={session.name || session.email.split("@")[0]}
+      onLogout={logOut}
+    />
+  );
 }
 
 export default App;

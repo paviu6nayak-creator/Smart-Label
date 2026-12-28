@@ -7,7 +7,7 @@ const RESULT_LABELS = {
   LOW_CONFIDENCE_RETAKE: "Photo too unclear",
 };
 
-function ProfilePage({ name, email, scans, onBack, onLogout }) {
+function ProfilePage({ name, email, scans, onBack }) {
   const t = useT();
   return (
     <main className="profile-page">
@@ -23,9 +23,6 @@ function ProfilePage({ name, email, scans, onBack, onLogout }) {
         </div>
         <h3>{name}</h3>
         <p>{email}</p>
-        <button type="button" className="primary-button" onClick={onLogout}>
-          {t("Log out")}
-        </button>
       </div>
 
       <div className="scan-history">

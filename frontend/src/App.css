@@ -84,6 +84,96 @@
   cursor: pointer;
 }
 
+/* PROFILE MENU (replaces the old "System Ready" status indicator) */
+
+.profile-menu {
+  position: relative;
+}
+
+.profile-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--base);
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.profile-button:hover {
+  background: var(--tint);
+}
+
+.profile-dropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  min-width: 160px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--base);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+
+.profile-dropdown button {
+  padding: 8px 12px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.profile-dropdown button:hover {
+  background: var(--tint);
+}
+
+/* PROFILE PAGE (opened from the profile menu while logged in) */
+
+.profile-card {
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 32px;
+  text-align: center;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--base);
+}
+
+.profile-avatar {
+  display: inline-flex;
+  padding: 16px;
+  margin-bottom: 16px;
+  border-radius: 50%;
+  background: var(--tint);
+}
+
+.profile-card h3 {
+  margin-bottom: 4px;
+}
+
+.profile-card p {
+  margin-bottom: 24px;
+}
+
+.profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: center;
+}
+
 .status {
   display: flex;
   align-items: center;
@@ -737,59 +827,9 @@ h4 {
   }
 }
 
-/* PROFILE (login account and scanned products) */
-
+/* PROFILE PAGE */
 .main-content[hidden] {
   display: none;
-}
-
-.profile-button {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 40px;
-  padding: 0 16px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--base);
-  cursor: pointer;
-}
-
-.profile-button:hover {
-  background: var(--tint);
-}
-
-.profile-page {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 24px;
-  max-width: 960px;
-  margin: 0 auto;
-  padding: 32px 16px;
-}
-
-.profile-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 32px;
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  overflow-wrap: anywhere;
-}
-
-.profile-avatar {
-  display: grid;
-  place-items: center;
-  width: 80px;
-  height: 80px;
-  border-radius: 50%;
-  background: var(--accent);
-  font-size: 32px;
-  font-weight: 700;
 }
 
 .scan-history {
@@ -823,4 +863,27 @@ h4 {
 
 .scan-table tbody td {
   border-top: 1px solid var(--line);
+}
+
+.profile-page {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 24px;
+  padding: 32px;
+}
+
+.profile-page h2 {
+  margin-right: auto;
+}
+
+.profile-page .profile-card {
+  align-items: flex-start;
+  margin: 0;
+  text-align: left;
+}
+
+.profile-page .profile-avatar {
+  font-size: 32px;
+  font-weight: 700;
 }

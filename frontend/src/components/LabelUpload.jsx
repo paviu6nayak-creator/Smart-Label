@@ -6,7 +6,27 @@ import VerificationResult from "./VerificationResult";
 const MAX_PHOTOS = 8;
 
 import { LanguageContext, textFor, useT } from "../i18n";
-function LabelUpload({ barcode = "", detectedBarcode = "", onMessage, onResult, onAnalyzed }) {
+
+// Reads the barcode bars from the label photos, so no separate barcode step is needed
+async function barcodeFromPhotos(photos) {
+  try {
+    const { BrowserMultiFormatReader } = await import("@zxing/browser");
+    const reader = new BrowserMultiFormatReader();
+    for (const photo of photos) {
+      try {
+        const text = (await reader.decodeFromImageUrl(photo.url)).getText();
+        if (/^\d{8,14}$/.test(text)) return text; // product codes only, not QR links
+      } catch {
+        // No barcode in this photo
+      }
+    }
+  } catch {
+    // Reader unavailable: the server still reads printed barcode digits
+  }
+  return "";
+}
+
+function LabelUpload({ onMessage, onResult, onAnalyzed }) {
   const t = useT();
   const language = useContext(LanguageContext);
   const [photos, setPhotos] = useState([]);
@@ -57,12 +77,13 @@ function LabelUpload({ barcode = "", detectedBarcode = "", onMessage, onResult, 
 
     const formData = new FormData();
     photos.forEach((photo) => formData.append("file", photo.file));
-    if (barcode.trim()) formData.append("barcode", barcode.trim());
 
     try {
+      const barcode = await barcodeFromPhotos(photos);
+      if (barcode) formData.append("barcode", barcode);
       const response = await api.post("/verify", formData);
       setResult(response.data);
-      onAnalyzed?.(response.data, barcode.trim());
+      onAnalyzed?.(response.data);
       onMessage(t("Food label analysis completed."));
     } catch (error) {
       onMessage(await errorMessage(error, "Unable to analyze the food label. Please try again."));
@@ -71,9 +92,9 @@ function LabelUpload({ barcode = "", detectedBarcode = "", onMessage, onResult, 
     }
   };
 
-  // A manually typed value is used for lookup, but is not called a detection in
-  // the results. Show a number only after scanner confirmation or OCR extraction.
-  const resultBarcode = detectedBarcode || result?.extracted?.barcode || "";
+  // The barcode is read from the same label photos during analysis and shown
+  // just above the verification results. No separate barcode input is asked.
+  const resultBarcode = result?.barcode || result?.extracted?.barcode || "";
 
   const download = async () => {
     setIsDownloading(true);

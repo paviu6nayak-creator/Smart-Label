@@ -35,7 +35,6 @@ const PARAMETERS = [
   ["storage_or_usage_instructions", "Storage and usage instructions"],
   ["consumer_care_details", "Consumer care details"],
   ["additive_and_flavour_declaration", "Additive and flavour declaration"],
-  ["statutory_warning", "Statutory warning"],
 ];
 
 const allergenNames = (values) =>
@@ -113,7 +112,6 @@ function buildRows(compliance, fields, extracted, t) {
   const allergens = allergenNames(fields.allergens?.ocr_value);
   if (allergens) row("allergen_contains_statement").notes.push(`${t("Allergens found")}: ${allergens}`);
 
-  compare("allergen_contains_statement", "allergens");
   compare("net_quantity", "net_content");
   compare("nutrition_panel", "sugar_per_100g");
   compare("expiry_or_use_by_date", "expiry_date");
@@ -150,15 +148,13 @@ function VerificationResult({ result, barcode = "", onDownload, isDownloading })
 
   return (
     <div className="verification-result" id="results">
-      <h3>{t("Food Label Verification Results")}</h3>
+      <h3>{t("Label Verification Results")}</h3>
 
       <div className={`verification-status ${tone}`}>{t(summary)}</div>
 
-      {barcode && (
-        <p className="detected-barcode" role="status">
-          {t("Barcode")}: <strong>{barcode}</strong>
-        </p>
-      )}
+      <p className="detected-barcode" role="status">
+        {t("Barcode")}: <strong>{barcode || "---"}</strong>
+      </p>
 
       {result.unreadable_photos?.length > 0 && (
         <div className="allergen-warning">
