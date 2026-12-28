@@ -18,6 +18,8 @@ import {
   User
 } from "lucide-react";
 
+import LoginPage from "./components/LoginPage";
+import { useAuth } from "./context/AuthContext";
 import "./App.css";
 
 const RESULT_LABELS = {
@@ -40,6 +42,7 @@ function readScans() {
 }
 
 function App() {
+  const { signOut: signOutAuth } = useAuth();
 
   // Authentication states
   const [token, setToken] = useState(
@@ -158,6 +161,7 @@ function App() {
     setAuthEmail("");
     setAuthPassword("");
     setAuthMessage("");
+    signOutAuth();
   };
 
   const [barcode, setBarcode] = useState("");
@@ -372,95 +376,18 @@ const handleDownloadPDF = async () => {
   // Show Login / Signup before opening dashboard
   if (!token) {
     return (
-      <div className="auth-page">
-        <div className="auth-layout">
-
-          <div className="auth-card">
-
-            <h2>
-              {authMode === "login"
-                ? "Welcome back"
-                : "Create an account"}
-            </h2>
-
-            <form onSubmit={handleAuthentication}>
-
-              {authMode === "signup" && (
-                <>
-                  <label>Name</label>
-                  <input
-                    type="text"
-                    placeholder="Enter your name"
-                    value={authName}
-                    onChange={(e) => setAuthName(e.target.value)}
-                    required
-                  />
-                </>
-              )}
-
-              <label>Email Address</label>
-              <input
-                type="email"
-                placeholder="Enter your email"
-                value={authEmail}
-                onChange={(e) => setAuthEmail(e.target.value)}
-                required
-              />
-
-              <label>Password</label>
-              <input
-                type="password"
-                placeholder="Enter your password"
-                value={authPassword}
-                onChange={(e) => setAuthPassword(e.target.value)}
-                minLength={8}
-                required
-              />
-
-              <button
-                type="submit"
-                className="auth-submit"
-                disabled={authLoading}
-              >
-                {authLoading
-                  ? "Please wait..."
-                  : authMode === "login"
-                    ? "Login"
-                    : "Create Account"}
-              </button>
-
-            </form>
-
-            {authMessage && (
-              <p className="auth-message">{authMessage}</p>
-            )}
-
-            <p className="auth-switch">
-              {authMode === "login"
-                ? "Don't have an account?"
-                : "Already have an account?"}
-
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthMode(
-                    authMode === "login" ? "signup" : "login"
-                  );
-                  setAuthMessage("");
-                }}
-              >
-                {authMode === "login" ? "Sign Up" : "Login"}
-              </button>
-            </p>
-
-          </div>
-
-          <div className="auth-title-side">
-            <p className="auth-brand">Smart Product Verification System</p>
-          </div>
-
-        </div>
-      </div>
+      <LoginPage
+        onSuccess={(u) => {
+          const mail = u?.email || "inspector@smartlabel.in";
+          const nm = u?.name || "Inspector";
+          localStorage.setItem("smartlabel_token", "inspector-session");
+          localStorage.setItem("smartlabel_email", mail);
+          localStorage.setItem("smartlabel_name", nm);
+          setToken("inspector-session");
+          setUserEmail(mail);
+          setUserName(nm);
+        }}
+      />
     );
   }
 
@@ -547,6 +474,36 @@ const handleDownloadPDF = async () => {
           <div>
             <h2>Smart Label</h2>
             <span>AI FOOD INTELLIGENCE</span>
+          </div>
+
+          <div className="user-session-pill">
+            {user ? (
+              <>
+                <span className="user-initials" aria-hidden="true">{user.initials}</span>
+                <span className="user-meta">
+                  <strong className="user-name">{user.name}</strong>
+                  <small className="user-role">{user.role}</small>
+                </span>
+                <button
+                  type="button"
+                  className="session-switch-btn"
+                  onClick={() => {
+                    signOut();
+                    navigate("/login");
+                  }}
+                >
+                  Sign out / Switch account
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="session-switch-btn"
+                onClick={() => navigate("/login")}
+              >
+                Sign in
+              </button>
+            )}
           </div>
         </div>
 
