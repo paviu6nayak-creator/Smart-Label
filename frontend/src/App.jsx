@@ -4,19 +4,16 @@ import {
   ScanBarcode,
   ShieldCheck,
   Leaf,
-  Search,
   FileCheck,
   Activity,
   ArrowRight,
   X,
-  Languages
+  Languages,
+  User
 } from "lucide-react";
 
-import { api, errorMessage } from "./api";
 import FlowLines from "./components/FlowLines";
-import BarcodeScanner from "./components/BarcodeScanner";
 import LabelUpload from "./components/LabelUpload";
-import ProductResult from "./components/ProductResult";
 import { LANGUAGES, LanguageContext, savedLanguage, saveLanguage, translator } from "./i18n";
 import "./App.css";
 
@@ -33,13 +30,9 @@ function App() {
     saveLanguage(code);
     setLanguage(code);
   };
-  const [barcode, setBarcode] = useState("");
-  const [detectedBarcode, setDetectedBarcode] = useState("");
   const [message, setMessage] = useState("");
-  const [product, setProduct] = useState(null);
-  const [isSearching, setIsSearching] = useState(false);
-  const [online, setOnline] = useState(null);
   const [hasResult, setHasResult] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const [currentLink, setActiveLink] = useState("home");
   // Verification only exists once a label has been analyzed
   const links = NAV.filter(([id]) => id !== "results" || hasResult);
@@ -83,70 +76,6 @@ function App() {
     });
   };
 
-  useEffect(() => {
-    const check = () =>
-      api
-        .get("/health", { timeout: 5000 })
-        .then(() => setOnline(true))
-        .catch(() => setOnline(false));
-    check();
-    const timer = setInterval(check, 15000);
-    return () => clearInterval(timer);
-  }, []);
-
-  const searchProduct = async (code) => {
-    const cleanBarcode = code.trim();
-
-    if (!cleanBarcode) {
-      setMessage(t("Please enter a product barcode."));
-      return;
-    }
-
-    setIsSearching(true);
-    setProduct(null);
-    setMessage("");
-
-    try {
-      const { data } = await api.get(`/product/${encodeURIComponent(cleanBarcode)}`);
-
-      if (data.status === "found") {
-        setProduct(data);
-      } else {
-        setMessage(data.error || "Product not found. Please check the barcode.");
-      }
-    } catch (error) {
-      setMessage(await errorMessage(error, "Unable to search for this barcode."));
-    } finally {
-      setIsSearching(false);
-    }
-  };
-
-  const handleBarcodeChange = (value) => {
-    setBarcode(value);
-    // Typing is not a detection. Clear the detected value until the camera or
-    // photo scanner finds a barcode.
-    setDetectedBarcode("");
-    setProduct(null);
-  };
-
-  const handleBarcodeSubmit = (event) => {
-    event.preventDefault();
-    const cleanBarcode = barcode.trim();
-    if (!cleanBarcode) {
-      setMessage(t("Please enter a product barcode."));
-      return;
-    }
-    searchProduct(cleanBarcode);
-  };
-
-  const handleScanned = (code) => {
-    const cleanBarcode = code.trim();
-    if (!cleanBarcode) return;
-    setBarcode(cleanBarcode);
-    setDetectedBarcode(cleanBarcode);
-    searchProduct(cleanBarcode);
-  };
-
   return (
     <LanguageContext.Provider value={language}>
     <div className="app">
@@ -182,9 +111,27 @@ function App() {
             </select>
           </label>
 
-          <div className={`status ${online === false ? "offline" : ""}`} role="status">
-            <span className="status-dot"></span>
-            <span>{t(online === null ? "Checking..." : online ? "System Ready" : "Server Offline")}</span>
+          <div className="profile-menu">
+            <button
+              type="button"
+              className="profile-button"
+              aria-haspopup="menu"
+              aria-expanded={profileOpen}
+              onClick={() => setProfileOpen((open) => !open)}
+            >
+              <User size={18} />
+              <span>{t("Profile")}</span>
+            </button>
+            {profileOpen && (
+              <div className="profile-dropdown" role="menu">
+                <button type="button" role="menuitem" onClick={() => setProfileOpen(false)}>
+                  {t("Profile")}
+                </button>
+                <button type="button" role="menuitem" onClick={() => setProfileOpen(false)}>
+                  {t("Log out")}
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </header>
@@ -242,61 +189,23 @@ function App() {
 
         </section>
 
-        {/* ONE FLOW: optional barcode scan followed by label analysis */}
+        {/* ONE FLOW: upload label photos for analysis */}
 
         <section className="section" id="scan">
 
           <div className="section-heading">
             <div>
               <h2>{t("Scan & Analyze Food Label")}</h2>
-              <p>{t("Scan an optional barcode, then upload photos of the same product for verification.")}</p>
+              <p>{t("Upload photos of the same product for verification.")}</p>
             </div>
           </div>
 
           <div className="scan-analyze-flow">
-            <div className="barcode-card scan-step">
-              <h3>{t("1. Scan barcode (optional)")}</h3>
-              <p>{t("Use the camera or a photo, or enter the code printed on the package.")}</p>
-
-              <form className="barcode-form" onSubmit={handleBarcodeSubmit}>
-                <div className="input-wrapper">
-                  <Search size={16} />
-                  <input
-                    type="text"
-                    placeholder={t("Enter barcode number...")}
-                    aria-label={t("Barcode number")}
-                    inputMode="numeric"
-                    value={barcode}
-                    onChange={(e) => handleBarcodeChange(e.target.value)}
-                  />
-                </div>
-                <button type="submit" className="primary-button" disabled={isSearching}>
-                  {t(isSearching ? "Searching..." : "Verify Product")}
-                  <ArrowRight size={16} />
-                </button>
-              </form>
-
-              <BarcodeScanner onDetected={handleScanned} onMessage={setMessage} />
-
-              {detectedBarcode && (
-                <p className="detected-barcode" role="status">
-                  {t("Barcode")}: <strong>{detectedBarcode}</strong>
-                </p>
-              )}
-            </div>
-
             <div className="scan-step">
-              <h3>{t("2. Analyze label photos")}</h3>
-              <LabelUpload
-                barcode={barcode}
-                detectedBarcode={detectedBarcode}
-                onMessage={setMessage}
-                onResult={setHasResult}
-              />
+              <h3>{t("Analyze label photos")}</h3>
+              <LabelUpload onMessage={setMessage} onResult={setHasResult} />
             </div>
           </div>
-
-          {product && <ProductResult product={product} barcode={detectedBarcode} />}
 
         </section>
 

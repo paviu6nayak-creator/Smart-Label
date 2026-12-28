@@ -1,12 +1,13 @@
 import { useContext, useEffect, useRef, useState } from "react";
-import { Sparkles, Upload, X } from "lucide-react";
+import { Sparkles, Upload, X, Search, ArrowRight } from "lucide-react";
 import { api, errorMessage } from "../api";
 import VerificationResult from "./VerificationResult";
+import BarcodeScanner from "./BarcodeScanner";
 
 const MAX_PHOTOS = 8;
 
 import { LanguageContext, textFor, useT } from "../i18n";
-function LabelUpload({ barcode = "", detectedBarcode = "", onMessage, onResult }) {
+function LabelUpload({ onMessage, onResult }) {
   const t = useT();
   const language = useContext(LanguageContext);
   const [photos, setPhotos] = useState([]);
@@ -14,6 +15,8 @@ function LabelUpload({ barcode = "", detectedBarcode = "", onMessage, onResult }
   const [result, setResult] = useState(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
+  const [barcode, setBarcode] = useState("");
+  const [detectedBarcode, setDetectedBarcode] = useState("");
   const photosRef = useRef(photos);
 
   useEffect(() => {
@@ -44,6 +47,30 @@ function LabelUpload({ barcode = "", detectedBarcode = "", onMessage, onResult }
     URL.revokeObjectURL(photo.url);
     setPhotos(photos.filter((p) => p.id !== photo.id));
     setResult(null);
+  };
+
+  const handleBarcodeChange = (value) => {
+    setBarcode(value);
+    // Typing is not a detection. Clear the detected value until the camera or
+    // photo scanner finds a barcode.
+    setDetectedBarcode("");
+  };
+
+  const handleBarcodeSubmit = (event) => {
+    event.preventDefault();
+    const clean = barcode.trim();
+    if (!clean) {
+      onMessage(t("Please enter a product barcode."));
+      return;
+    }
+    setDetectedBarcode(clean);
+  };
+
+  const handleScanned = (code) => {
+    const clean = code.trim();
+    if (!clean) return;
+    setBarcode(clean);
+    setDetectedBarcode(clean);
   };
 
   const analyze = async () => {
@@ -161,6 +188,34 @@ function LabelUpload({ barcode = "", detectedBarcode = "", onMessage, onResult }
           {t(isAnalyzing ? "Analyzing..." : "Analyze Label")}
           <Sparkles size={16} />
         </button>
+      </div>
+
+      <div className="barcode-capture">
+        <h3>{t("Scan barcode (optional)")}</h3>
+        <p>{t("Scan or enter the barcode — it is sent together with the label photos when you analyze.")}</p>
+        <form className="barcode-form" onSubmit={handleBarcodeSubmit}>
+          <div className="input-wrapper">
+            <Search size={16} />
+            <input
+              type="text"
+              placeholder={t("Enter barcode number...")}
+              aria-label={t("Barcode number")}
+              inputMode="numeric"
+              value={barcode}
+              onChange={(e) => handleBarcodeChange(e.target.value)}
+            />
+          </div>
+          <button type="submit" className="primary-button">
+            {t("Use Barcode")}
+            <ArrowRight size={16} />
+          </button>
+        </form>
+        <BarcodeScanner onDetected={handleScanned} onMessage={onMessage} />
+        {detectedBarcode && (
+          <p className="detected-barcode" role="status">
+            {t("Barcode")}: <strong>{detectedBarcode}</strong>
+          </p>
+        )}
       </div>
 
       {result && (
