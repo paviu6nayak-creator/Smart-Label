@@ -14,10 +14,30 @@ import {
   Sparkles,
   ImagePlus,
   X,
-  Menu
+  Menu,
+  User
 } from "lucide-react";
 
 import "./App.css";
+
+const RESULT_LABELS = {
+  PASS: "Passed",
+  FAIL_OR_ALERT: "Needs attention",
+  INCOMPLETE: "Incomplete",
+  LOW_CONFIDENCE_RETAKE: "Photo too unclear",
+};
+
+// Built-in account seeded by the backend (see backend/app/routers/auth.py)
+const SEEDED_EMAIL = "keerthankrishnasherigar@gmail.com";
+const SEEDED_NAME = "Keerthan-KS";
+
+function readScans() {
+  try {
+    return JSON.parse(localStorage.getItem("smartlabel_scans") || "{}");
+  } catch {
+    return {};
+  }
+}
 
 function App() {
 
@@ -30,11 +50,26 @@ function App() {
     localStorage.getItem("smartlabel_email") || ""
   );
 
+  const [userName, setUserName] = useState(
+    localStorage.getItem("smartlabel_name") || ""
+  );
+
   const [authMode, setAuthMode] = useState("login");
+  const [authName, setAuthName] = useState("");
   const [authEmail, setAuthEmail] = useState("");
   const [authPassword, setAuthPassword] = useState("");
   const [authMessage, setAuthMessage] = useState("");
   const [authLoading, setAuthLoading] = useState(false);
+
+  const saveSession = (accessToken, name) => {
+    localStorage.setItem("smartlabel_token", accessToken);
+    localStorage.setItem("smartlabel_email", authEmail);
+    localStorage.setItem("smartlabel_name", name || "");
+
+    setToken(accessToken);
+    setUserEmail(authEmail);
+    setUserName(name || "");
+  };
 
   // Login and Signup
   const handleAuthentication = async (event) => {
@@ -47,28 +82,36 @@ function App() {
       const endpoint =
         authMode === "login" ? "login" : "signup";
 
+      const payload = {
+        email: authEmail,
+        password: authPassword,
+      };
+
+      if (authMode === "signup") {
+        payload.name = authName;
+      }
+
       const response = await axios.post(
         `http://127.0.0.1:8000/auth/${endpoint}`,
-        {
-          email: authEmail,
-          password: authPassword,
-        }
+        payload
       );
 
       if (authMode === "signup") {
-        setAuthMessage("Account created! Please login.");
-        setAuthMode("login");
-        setAuthPassword("");
-      } else {
-        localStorage.setItem(
-          "smartlabel_token",
-          response.data.access_token
+        // Enter straight into the dashboard: log in right after signing up
+        const loginResponse = await axios.post(
+          "http://127.0.0.1:8000/auth/login",
+          {
+            email: authEmail,
+            password: authPassword,
+          }
         );
 
-        localStorage.setItem("smartlabel_email", authEmail);
-
-        setToken(response.data.access_token);
-        setUserEmail(authEmail);
+        saveSession(
+          loginResponse.data.access_token,
+          loginResponse.data.name || authName
+        );
+      } else {
+        saveSession(response.data.access_token, response.data.name || "");
       }
     } catch (error) {
       setAuthMessage(
@@ -84,9 +127,12 @@ function App() {
   const handleLogout = () => {
     localStorage.removeItem("smartlabel_token");
     localStorage.removeItem("smartlabel_email");
+    localStorage.removeItem("smartlabel_name");
 
     setToken("");
     setUserEmail("");
+    setUserName("");
+    setShowProfile(false);
     setAuthEmail("");
     setAuthPassword("");
     setAuthMessage("");
@@ -103,6 +149,10 @@ function App() {
 
   const [verificationResult, setVerificationResult] = useState(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+
+  // Profile page and this user's scanned products
+  const [showProfile, setShowProfile] = useState(false);
+  const [scans, setScans] = useState(readScans);
 
   const handleFileChange = (event) => {
     const file = event.target.files[0];
@@ -159,6 +209,28 @@ const handleBarcodeSubmit = async (event) => {
   }
 };
 
+  // Remember every analyzed label under the signed-in user's email
+  const recordScan = (entry) => {
+    if (!userEmail) return;
+
+    const withDate = { ...entry, scannedAt: new Date().toISOString() };
+
+    setScans((previous) => {
+      const next = {
+        ...previous,
+        [userEmail]: [withDate, ...(previous[userEmail] || [])],
+      };
+
+      try {
+        localStorage.setItem("smartlabel_scans", JSON.stringify(next));
+      } catch {
+        // Storage unavailable; scans still show for this visit.
+      }
+
+      return next;
+    });
+  };
+
   const handleUpload = async () => {
   if (!selectedFile) {
     setMessage("Please upload a food label image first.");
@@ -183,7 +255,22 @@ const handleBarcodeSubmit = async (event) => {
       formData
     );
 
-    setVerificationResult(response.data);
+    const data = response.data;
+    setVerificationResult(data);
+
+    const compliance = data?.compliance || {};
+    const printedName =
+      compliance.fssai?.food_name?.value ||
+      compliance.legal_metrology?.food_name?.value;
+    recordScan({
+      name:
+        (typeof printedName === "string" && printedName.trim()) ||
+        data?.extracted?.food_name ||
+        "Unknown product",
+      barcode: data?.barcode || barcode.trim(),
+      status: data?.validation?.overall_status || "",
+    });
+
     setMessage("Food label analysis completed successfully!");
 
   } catch (error) {
@@ -255,91 +342,169 @@ const handleDownloadPDF = async () => {
   };
 
 
+  const userScans = userEmail ? scans[userEmail] || [] : [];
+  const displayName =
+    userName ||
+    (userEmail === SEEDED_EMAIL ? SEEDED_NAME : userEmail.split("@")[0]);
+
   // Show Login / Signup before opening dashboard
   if (!token) {
     return (
       <div className="auth-page">
-        <div className="auth-card">
+        <div className="auth-layout">
 
-          <div className="auth-logo">
-            <Leaf size={32} />
+          <div className="auth-card">
+
+            <h2>
+              {authMode === "login"
+                ? "Welcome back"
+                : "Create an account"}
+            </h2>
+
+            <form onSubmit={handleAuthentication}>
+
+              {authMode === "signup" && (
+                <>
+                  <label>Name</label>
+                  <input
+                    type="text"
+                    placeholder="Enter your name"
+                    value={authName}
+                    onChange={(e) => setAuthName(e.target.value)}
+                    required
+                  />
+                </>
+              )}
+
+              <label>Email Address</label>
+              <input
+                type="email"
+                placeholder="Enter your email"
+                value={authEmail}
+                onChange={(e) => setAuthEmail(e.target.value)}
+                required
+              />
+
+              <label>Password</label>
+              <input
+                type="password"
+                placeholder="Enter your password"
+                value={authPassword}
+                onChange={(e) => setAuthPassword(e.target.value)}
+                minLength={8}
+                required
+              />
+
+              <button
+                type="submit"
+                className="auth-submit"
+                disabled={authLoading}
+              >
+                {authLoading
+                  ? "Please wait..."
+                  : authMode === "login"
+                    ? "Login"
+                    : "Create Account"}
+              </button>
+
+            </form>
+
+            {authMessage && (
+              <p className="auth-message">{authMessage}</p>
+            )}
+
+            <p className="auth-switch">
+              {authMode === "login"
+                ? "Don't have an account?"
+                : "Already have an account?"}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode(
+                    authMode === "login" ? "signup" : "login"
+                  );
+                  setAuthMessage("");
+                }}
+              >
+                {authMode === "login" ? "Sign Up" : "Login"}
+              </button>
+            </p>
+
           </div>
 
-          <h1>Smart Label</h1>
-          <p className="auth-subtitle">
-            AI-Powered Food Intelligence
-          </p>
+          <div className="auth-title-side">
+            <p className="auth-brand">Smart Product Verification System</p>
+          </div>
 
-          <h2>
-            {authMode === "login"
-              ? "Welcome Back!"
-              : "Create Your Account"}
-          </h2>
+        </div>
+      </div>
+    );
+  }
 
-          <p className="auth-description">
-            {authMode === "login"
-              ? "Login to continue to your dashboard."
-              : "Sign up to get started with Smart Label."}
-          </p>
-
-          <form onSubmit={handleAuthentication}>
-
-            <label>Email Address</label>
-            <input
-              type="email"
-              placeholder="Enter your email"
-              value={authEmail}
-              onChange={(e) => setAuthEmail(e.target.value)}
-              required
-            />
-
-            <label>Password</label>
-            <input
-              type="password"
-              placeholder="Enter your password"
-              value={authPassword}
-              onChange={(e) => setAuthPassword(e.target.value)}
-              minLength={8}
-              required
-            />
-
-            <button
-              type="submit"
-              className="auth-submit"
-              disabled={authLoading}
-            >
-              {authLoading
-                ? "Please wait..."
-                : authMode === "login"
-                  ? "Login"
-                  : "Create Account"}
-            </button>
-
-          </form>
-
-          {authMessage && (
-            <p className="auth-message">{authMessage}</p>
-          )}
-
-          <p className="auth-switch">
-            {authMode === "login"
-              ? "Don't have an account?"
-              : "Already have an account?"}
+  if (showProfile) {
+    return (
+      <div className="app">
+        <main className="main-content profile-main">
+          <section className="profile-page">
 
             <button
               type="button"
-              onClick={() => {
-                setAuthMode(
-                  authMode === "login" ? "signup" : "login"
-                );
-                setAuthMessage("");
-              }}
+              className="profile-open-button profile-back"
+              onClick={() => setShowProfile(false)}
             >
-              {authMode === "login" ? "Sign Up" : "Login"}
+              Back to dashboard
             </button>
-          </p>
 
-        </div>
+            <h2>Profile</h2>
+
+            <div className="profile-card">
+              <div className="profile-avatar" aria-hidden="true">
+                {displayName.trim().charAt(0).toUpperCase()}
+              </div>
+              <h3>{displayName}</h3>
+              <p>{userEmail}</p>
+              <button
+                type="button"
+                className="logout-button profile-logout"
+                onClick={handleLogout}
+              >
+                Logout
+              </button>
+            </div>
+
+            <div className="scanned-products">
+              <h3>Products you scanned</h3>
+              {userScans.length ? (
+                <div className="scan-table-wrap">
+                  <table className="scan-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Product</th>
+                        <th scope="col">Barcode</th>
+                        <th scope="col">Result</th>
+                        <th scope="col">Date</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {userScans.map((item, index) => (
+                        <tr key={`${item.scannedAt}-${index}`}>
+                          <td>{item.name}</td>
+                          <td>{item.barcode || "---"}</td>
+                          <td>{item.status ? RESULT_LABELS[item.status] || item.status : "---"}</td>
+                          <td>{new Date(item.scannedAt).toLocaleString()}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p>No products scanned yet.</p>
+              )}
+            </div>
+
+          </section>
+        </main>
       </div>
     );
   }
@@ -429,6 +594,14 @@ const handleDownloadPDF = async () => {
 <div className="topbar-right">
   <span className="status-dot"></span>
   <span>{userEmail}</span>
+
+  <button
+    type="button"
+    onClick={() => setShowProfile(true)}
+    className="profile-open-button"
+  >
+    <User size={16} /> Profile
+  </button>
 
   <button
     onClick={handleLogout}

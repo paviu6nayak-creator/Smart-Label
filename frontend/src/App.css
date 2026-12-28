@@ -955,3 +955,197 @@
 .logout-button:hover {
   background: #d6eddd;
 }
+
+/* LOGIN / SIGN-UP + PROFILE
+   Base #F5F6F3, Text #292D2C, Accent #C47755; Montserrat; 8-point spacing; no gradients */
+
+.auth-page {
+  background: #F5F6F3;
+  color: #292D2C;
+  font-family: "Montserrat Variable", Arial, sans-serif;
+}
+
+.auth-layout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 48px;
+  width: min(1040px, 100%);
+}
+
+.auth-title-side {
+  text-align: center;
+}
+
+.auth-brand {
+  color: #292D2C;
+  font-size: 40px;
+  line-height: 48px;
+  font-weight: 700;
+}
+
+.auth-brand::after {
+  display: block;
+  width: 64px;
+  height: 8px;
+  margin: 24px auto 0;
+  border-radius: 8px;
+  background: #C47755;
+  content: "";
+}
+
+.auth-card {
+  text-align: left;
+  box-shadow: none;
+  border-radius: 16px;
+}
+
+.auth-card > h2 {
+  margin: 0 0 24px;
+  color: #292D2C;
+}
+
+.auth-card form input:focus {
+  border-color: #C47755;
+  box-shadow: 0 0 0 3px rgba(196, 119, 85, 0.16);
+}
+
+.auth-submit {
+  background: #C47755;
+}
+
+.auth-submit:hover {
+  background: #C47755;
+  opacity: 0.9;
+}
+
+.auth-switch button {
+  color: #C47755;
+}
+
+@media (max-width: 860px) {
+  .auth-layout {
+    grid-template-columns: 1fr;
+    gap: 32px;
+  }
+
+  .auth-brand {
+    font-size: 32px;
+    line-height: 40px;
+  }
+}
+
+.profile-open-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 16px;
+  padding: 8px 16px;
+  border: 1px solid #d8d8d0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.profile-main {
+  margin-left: 0;
+  width: 100%;
+  padding: 48px 32px;
+}
+
+.profile-page {
+  max-width: 880px;
+  margin: 0 auto;
+  color: #292D2C;
+  font-family: "Montserrat Variable", Arial, sans-serif;
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.profile-back {
+  margin-left: 0;
+  margin-bottom: 24px;
+}
+
+.profile-page > h2 {
+  margin-right: auto;
+  margin-bottom: 24px;
+  text-align: left;
+}
+
+.profile-card {
+  max-width: 520px;
+  margin-right: auto;
+  padding: 32px;
+  text-align: left;
+  border: 1px solid #d8d8d0;
+  border-radius: 16px;
+  background: #ffffff;
+}
+
+.profile-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 72px;
+  height: 72px;
+  margin-bottom: 16px;
+  border-radius: 50%;
+  background: #F5F6F3;
+  color: #292D2C;
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.profile-card h3 {
+  margin-bottom: 8px;
+}
+
+.profile-card p {
+  margin-bottom: 24px;
+  overflow-wrap: anywhere;
+}
+
+.profile-logout {
+  margin-left: 0;
+}
+
+.scanned-products {
+  max-width: 760px;
+  margin-top: 32px;
+}
+
+.scanned-products > h3 {
+  margin-bottom: 16px;
+}
+
+.scan-table-wrap {
+  overflow-x: auto;
+  border: 1px solid #d8d8d0;
+  border-radius: 16px;
+  background: #ffffff;
+}
+
+.scan-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.scan-table th,
+.scan-table td {
+  padding: 8px 16px;
+  text-align: left;
+}
+
+.scan-table thead th {
+  background: #F5F6F3;
+  font-weight: 700;
+}
+
+.scan-table tbody td {
+  border-top: 1px solid #d8d8d0;
+}

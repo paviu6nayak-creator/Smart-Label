@@ -23,6 +23,14 @@ ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60
 
 
+# Built-in account that always has access
+SEEDED_USER = {
+    "email": "keerthankrishnasherigar@gmail.com",
+    "name": "Keerthan-KS",
+    "password": "keerthan@123",
+}
+
+
 # Create database and users table
 def create_database():
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -32,10 +40,29 @@ def create_database():
             CREATE TABLE IF NOT EXISTS users (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 email TEXT UNIQUE NOT NULL,
+                name TEXT NOT NULL DEFAULT '',
                 hashed_password TEXT NOT NULL,
                 created_at TEXT NOT NULL
             )
         """)
+        # Older databases created before names existed
+        columns = [row[1] for row in connection.execute("PRAGMA table_info(users)")]
+        if "name" not in columns:
+            connection.execute(
+                "ALTER TABLE users ADD COLUMN name TEXT NOT NULL DEFAULT ''"
+            )
+        connection.execute(
+            """
+            INSERT OR IGNORE INTO users (email, name, hashed_password, created_at)
+            VALUES (?, ?, ?, ?)
+            """,
+            (
+                SEEDED_USER["email"],
+                SEEDED_USER["name"],
+                password_hash.hash(SEEDED_USER["password"]),
+                datetime.now(timezone.utc).isoformat(),
+            ),
+        )
 
 
 create_database()
@@ -45,6 +72,7 @@ create_database()
 class SignupRequest(BaseModel):
     email: EmailStr
     password: str
+    name: str = ""
 
 
 class LoginRequest(BaseModel):
@@ -81,11 +109,12 @@ def signup(user: SignupRequest):
         with sqlite3.connect(DB_PATH) as connection:
             connection.execute(
                 """
-                INSERT INTO users (email, hashed_password, created_at)
-                VALUES (?, ?, ?)
+                INSERT INTO users (email, name, hashed_password, created_at)
+                VALUES (?, ?, ?, ?)
                 """,
                 (
                     user.email.lower(),
+                    user.name.strip(),
                     hashed_password,
                     datetime.now(timezone.utc).isoformat()
                 )
@@ -105,7 +134,7 @@ def signup(user: SignupRequest):
 def login(user: LoginRequest):
     with sqlite3.connect(DB_PATH) as connection:
         result = connection.execute(
-            "SELECT hashed_password FROM users WHERE email = ?",
+            "SELECT hashed_password, COALESCE(name, '') FROM users WHERE email = ?",
             (user.email.lower(),)
         ).fetchone()
 
@@ -120,5 +149,7 @@ def login(user: LoginRequest):
     return {
         "message": "Login successful",
         "access_token": token,
-        "token_type": "bearer"
+        "token_type": "bearer",
+        "name": result[1],
+        "email": user.email.lower(),
     }
