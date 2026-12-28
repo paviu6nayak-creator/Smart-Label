@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowRight, CheckCircle2, Eye, EyeOff, KeyRound, Leaf, Mail, Sparkles } from "lucide-react";
+import { ArrowRight, CheckCircle2, Eye, EyeOff, KeyRound, Leaf, Sparkles } from "lucide-react";
 import { useAuth } from "../context/authContext";
 import "./LoginPage.css";
 
@@ -160,11 +160,11 @@ export default function LoginPage({ onSuccess }) {
           </div>
 
           <div className="auth-header">
-            <h2>{mode === "signin" ? "Inspector Sign in" : "Create Inspector Account"}</h2>
+            <h2>{mode === "signin" ? "Sign in" : "Sign up"}</h2>
             <p>
               {mode === "signin"
                 ? "Sign in to your label verification desk or launch the demo workspace."
-                : "Set up your local inspector profile with your name, email, and password."}
+                : "Set up your profile with your name, email, and password."}
             </p>
           </div>
 
@@ -250,7 +250,7 @@ export default function LoginPage({ onSuccess }) {
             )}
 
             <button type="submit" className="btn-primary-violet">
-              {mode === "signin" ? "Sign in as Inspector" : "Create Account & Continue"}
+              {mode === "signin" ? "Sign in" : "Create Account & Continue"}
               <ArrowRight size={17} />
             </button>
           </form>
@@ -271,14 +271,6 @@ export default function LoginPage({ onSuccess }) {
             >
               <KeyRound size={15} />
               Continue with Google
-            </button>
-            <button
-              type="button"
-              className="btn-outline-provider"
-              onClick={() => handlePlaceholderAuth("Magic Link")}
-            >
-              <Mail size={15} />
-              Email magic link
             </button>
           </div>
         </section>
