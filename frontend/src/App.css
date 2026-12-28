@@ -139,22 +139,39 @@
   background: var(--tint);
 }
 
-/* BARCODE CAPTURE: sits just above the verification results */
+/* PROFILE PAGE (opened from the profile menu while logged in) */
 
-.barcode-capture {
-  margin-top: 24px;
-  padding: 24px;
+.profile-card {
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 32px;
+  text-align: center;
   border: 1px solid var(--line);
   border-radius: 16px;
   background: var(--base);
 }
 
-.barcode-capture > h3 {
-  margin-bottom: 8px;
+.profile-avatar {
+  display: inline-flex;
+  padding: 16px;
+  margin-bottom: 16px;
+  border-radius: 50%;
+  background: var(--tint);
 }
 
-.barcode-capture > p {
-  margin-bottom: 16px;
+.profile-card h3 {
+  margin-bottom: 4px;
+}
+
+.profile-card p {
+  margin-bottom: 24px;
+}
+
+.profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: center;
 }
 
 .status {

@@ -23,6 +23,12 @@ const NAV = [
   ["results", "Verification"],
 ];
 
+// The signed-in user shown on the profile page
+const USER = {
+  name: "Keerthan-KS",
+  email: "keerthankrishnasherigar@gmail.com",
+};
+
 function App() {
   const [language, setLanguage] = useState(savedLanguage);
   const t = translator(language);
@@ -33,6 +39,8 @@ function App() {
   const [message, setMessage] = useState("");
   const [hasResult, setHasResult] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [isLoggedIn, setIsLoggedIn] = useState(true);
+  const [showProfile, setShowProfile] = useState(false);
   const [currentLink, setActiveLink] = useState("home");
   // Verification only exists once a label has been analyzed
   const links = NAV.filter(([id]) => id !== "results" || hasResult);
@@ -50,7 +58,7 @@ function App() {
     const observer = new ResizeObserver(place);
     navRef.current.querySelectorAll("a").forEach((link) => observer.observe(link));
     return () => observer.disconnect();
-  }, [activeLink, hasResult]);
+  }, [activeLink, hasResult, showProfile]);
 
   // Follow the reader down the page
   useEffect(() => {
@@ -66,14 +74,39 @@ function App() {
   }, []);
 
   const goTo = (event, id) => {
+    setShowProfile(false);
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (!document.startViewTransition || still) return; // the link scrolls normally
     event.preventDefault();
     document.startViewTransition(() => {
-      flushSync(() => setActiveLink(id));
-      document.getElementById(id).scrollIntoView({ behavior: "instant" });
+      flushSync(() => {
+        setActiveLink(id);
+        setShowProfile(false);
+      });
+      document.getElementById(id)?.scrollIntoView({ behavior: "instant" });
       window.history.replaceState(null, "", `#${id}`);
     });
+  };
+
+  // Opening Profile shows the profile page, but only while logged in
+  const openProfile = () => {
+    setProfileOpen(false);
+    if (!isLoggedIn) return;
+    setShowProfile(true);
+    window.scrollTo({ top: 0 });
+  };
+
+  const logOut = () => {
+    setProfileOpen(false);
+    setIsLoggedIn(false);
+    setShowProfile(false);
+    setMessage(t("Logged out."));
+  };
+
+  const logIn = () => {
+    setProfileOpen(false);
+    setIsLoggedIn(true);
+    setMessage(t("Logged in."));
   };
 
   return (
@@ -124,12 +157,20 @@ function App() {
             </button>
             {profileOpen && (
               <div className="profile-dropdown" role="menu">
-                <button type="button" role="menuitem" onClick={() => setProfileOpen(false)}>
-                  {t("Profile")}
-                </button>
-                <button type="button" role="menuitem" onClick={() => setProfileOpen(false)}>
-                  {t("Log out")}
-                </button>
+                {isLoggedIn ? (
+                  <>
+                    <button type="button" role="menuitem" onClick={openProfile}>
+                      {t("Profile")}
+                    </button>
+                    <button type="button" role="menuitem" onClick={logOut}>
+                      {t("Log out")}
+                    </button>
+                  </>
+                ) : (
+                  <button type="button" role="menuitem" onClick={logIn}>
+                    {t("Log in")}
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -138,6 +179,33 @@ function App() {
 
       <main className="main-content" id="home">
         <FlowLines />
+
+        {showProfile && isLoggedIn ? (
+          <section className="section profile-page">
+            <div className="section-heading">
+              <div>
+                <h2>{t("Profile")}</h2>
+              </div>
+            </div>
+
+            <div className="profile-card">
+              <div className="profile-avatar">
+                <User size={40} />
+              </div>
+              <h3>{USER.name}</h3>
+              <p>{USER.email}</p>
+              <div className="profile-actions">
+                <button type="button" className="primary-button" onClick={logOut}>
+                  {t("Log out")}
+                </button>
+                <button type="button" className="profile-button" onClick={() => setShowProfile(false)}>
+                  {t("Back to home")}
+                </button>
+              </div>
+            </div>
+          </section>
+        ) : (
+        <>
 
         {/* HERO SECTION */}
 
@@ -267,6 +335,9 @@ function App() {
           </p>
           <p>© 2026 Smart Product Verification System.</p>
         </footer>
+
+        </>
+        )}
 
       </main>
 

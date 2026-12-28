@@ -154,11 +154,9 @@ function VerificationResult({ result, barcode = "", onDownload, isDownloading })
 
       <div className={`verification-status ${tone}`}>{t(summary)}</div>
 
-      {barcode && (
-        <p className="detected-barcode" role="status">
-          {t("Barcode")}: <strong>{barcode}</strong>
-        </p>
-      )}
+      <p className="detected-barcode" role="status">
+        {t("Barcode")}: <strong>{barcode || "---"}</strong>
+      </p>
 
       {result.unreadable_photos?.length > 0 && (
         <div className="allergen-warning">

@@ -1,8 +1,7 @@
 import { useContext, useEffect, useRef, useState } from "react";
-import { Sparkles, Upload, X, Search, ArrowRight } from "lucide-react";
+import { Sparkles, Upload, X } from "lucide-react";
 import { api, errorMessage } from "../api";
 import VerificationResult from "./VerificationResult";
-import BarcodeScanner from "./BarcodeScanner";
 
 const MAX_PHOTOS = 8;
 
@@ -15,8 +14,6 @@ function LabelUpload({ onMessage, onResult }) {
   const [result, setResult] = useState(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
-  const [barcode, setBarcode] = useState("");
-  const [detectedBarcode, setDetectedBarcode] = useState("");
   const photosRef = useRef(photos);
 
   useEffect(() => {
@@ -49,30 +46,6 @@ function LabelUpload({ onMessage, onResult }) {
     setResult(null);
   };
 
-  const handleBarcodeChange = (value) => {
-    setBarcode(value);
-    // Typing is not a detection. Clear the detected value until the camera or
-    // photo scanner finds a barcode.
-    setDetectedBarcode("");
-  };
-
-  const handleBarcodeSubmit = (event) => {
-    event.preventDefault();
-    const clean = barcode.trim();
-    if (!clean) {
-      onMessage(t("Please enter a product barcode."));
-      return;
-    }
-    setDetectedBarcode(clean);
-  };
-
-  const handleScanned = (code) => {
-    const clean = code.trim();
-    if (!clean) return;
-    setBarcode(clean);
-    setDetectedBarcode(clean);
-  };
-
   const analyze = async () => {
     if (!photos.length) {
       onMessage(t("Please upload a food label image first."));
@@ -84,7 +57,6 @@ function LabelUpload({ onMessage, onResult }) {
 
     const formData = new FormData();
     photos.forEach((photo) => formData.append("file", photo.file));
-    if (barcode.trim()) formData.append("barcode", barcode.trim());
 
     try {
       const response = await api.post("/verify", formData);
@@ -97,9 +69,9 @@ function LabelUpload({ onMessage, onResult }) {
     }
   };
 
-  // A manually typed value is used for lookup, but is not called a detection in
-  // the results. Show a number only after scanner confirmation or OCR extraction.
-  const resultBarcode = detectedBarcode || result?.extracted?.barcode || "";
+  // The barcode is read from the same label photos during analysis and shown
+  // just above the verification results. No separate barcode input is asked.
+  const resultBarcode = result?.barcode || result?.extracted?.barcode || "";
 
   const download = async () => {
     setIsDownloading(true);
@@ -188,34 +160,6 @@ function LabelUpload({ onMessage, onResult }) {
           {t(isAnalyzing ? "Analyzing..." : "Analyze Label")}
           <Sparkles size={16} />
         </button>
-      </div>
-
-      <div className="barcode-capture">
-        <h3>{t("Scan barcode (optional)")}</h3>
-        <p>{t("Scan or enter the barcode — it is sent together with the label photos when you analyze.")}</p>
-        <form className="barcode-form" onSubmit={handleBarcodeSubmit}>
-          <div className="input-wrapper">
-            <Search size={16} />
-            <input
-              type="text"
-              placeholder={t("Enter barcode number...")}
-              aria-label={t("Barcode number")}
-              inputMode="numeric"
-              value={barcode}
-              onChange={(e) => handleBarcodeChange(e.target.value)}
-            />
-          </div>
-          <button type="submit" className="primary-button">
-            {t("Use Barcode")}
-            <ArrowRight size={16} />
-          </button>
-        </form>
-        <BarcodeScanner onDetected={handleScanned} onMessage={onMessage} />
-        {detectedBarcode && (
-          <p className="detected-barcode" role="status">
-            {t("Barcode")}: <strong>{detectedBarcode}</strong>
-          </p>
-        )}
       </div>
 
       {result && (
